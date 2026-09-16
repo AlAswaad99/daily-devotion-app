@@ -23,6 +23,7 @@ export type IconName =
   | 'columns'
   | 'bookmark'
   | 'chevronLeft'
+  | 'chevronRight'
   | 'check'
   | 'info'
 
@@ -155,6 +156,14 @@ export function Icon({
 
       {name === 'chevronLeft' && (
         <Path d="M15 4.5 7 12l8 7.5" {...common} />
+      )}
+
+      {/* Mirror of chevronLeft — the series and summary cards' "go on" arrow. Was a
+          literal '→' in a plain Text with no fontFamily set, so on a device whose
+          default system font lacks U+2192 (common alongside the Amharic locale's own
+          Ethiopic-only fonts) it fell back to tofu/mojibake instead of an arrow. */}
+      {name === 'chevronRight' && (
+        <Path d="M9 4.5 17 12l-8 7.5" {...common} />
       )}
 
       {name === 'info' && (

@@ -9,6 +9,7 @@ import {
 import { useProfile } from '../../src/lib/profile'
 import { PaperBackdrop } from '../../src/components/Backdrop'
 import { DayRow } from '../../src/components/DayRow'
+import { Icon } from '../../src/components/Icon'
 import {
   Kicker, ProgressBar, RiseFade, ScreenHeader, Subtitle, Title, UiText,
 } from '../../src/components/ui'
@@ -159,7 +160,7 @@ export default function BookDetail() {
 
                 {summaryOpen && (
                   <View style={styles.summaryArrow}>
-                    <Text style={styles.summaryArrowGlyph}>→</Text>
+                    <Icon name="chevronRight" size={14} colour={theme.color.accentBright} />
                   </View>
                 )}
               </Pressable>
@@ -226,5 +227,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  summaryArrowGlyph: { fontSize: 14, lineHeight: 16, color: theme.color.accentBright },
 })

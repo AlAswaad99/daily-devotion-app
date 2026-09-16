@@ -323,7 +323,7 @@ function SeriesCard({
               </Subtitle>
             </View>
             <View style={styles.seriesArrow}>
-              <Text style={styles.seriesArrowGlyph}>→</Text>
+              <Icon name="chevronRight" size={16} colour={theme.color.accentBright} />
             </View>
           </View>
 
@@ -436,8 +436,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seriesArrowGlyph: { fontSize: 15, lineHeight: 17, color: theme.color.accentBright },
-
   seriesBar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   bar: { flex: 1 },
   seriesMeta: { marginTop: 7 },
