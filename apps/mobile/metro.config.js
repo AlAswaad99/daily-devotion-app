@@ -10,6 +10,9 @@ const config = getDefaultConfig(__dirname)
  */
 config.resolver.assetExts.push('db')
 
+/* Rive animation binaries — same story as `.db` above: Metro must treat them as assets. */
+config.resolver.assetExts.push('riv')
+
 /*
  * A real (non-symlink) copy of expo-router lives at node_modules/expo-router in this
  * package too — required so the Windows Gradle/Metro entry-file path resolution (see
