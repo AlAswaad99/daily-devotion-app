@@ -28,10 +28,12 @@ import {
 import { useAudit } from '../../src/lib/audit'
 import { WEEKDAYS, lineHeightFor, translate } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { StartDisclaimer } from '../../src/components/StartDisclaimer'
 import { getPreferences } from '../../src/lib/notifications'
 import { useProfile } from '../../src/lib/profile'
 import { useSession } from '../../src/lib/session'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import {
   greetingFor,
   hasBegunToday,
@@ -55,6 +57,9 @@ import {
  * (nothing synced, no content, round finished). Those are rare and none of them coexist
  * with the devotion card, so nothing overlaps.
  */
+/** Set once someone ticks "don't remind me again" on the start sheet. */
+const DISCLAIMER_OFF_KEY = 'abide.startDisclaimerOff'
+
 export default function Today() {
   const { session, loading: sessionLoading } = useSession()
   const {
@@ -76,6 +81,7 @@ export default function Today() {
   )
   const [complete, setComplete] = useState(false)
   const [begun, setBegun] = useState(false)
+  const [disclaimerOpen, setDisclaimerOpen] = useState(false)
   const [remindersOn, setRemindersOn] = useState(true)
   const [loading, setLoading] = useState(true)
 
@@ -180,11 +186,23 @@ export default function Today() {
   const title = language === 'am' ? day?.topic_am : day?.topic_en
   const bookTitle = language === 'am' ? day?.book_title_am : day?.book_title_en
 
-  const open = () => {
+  const go = () => {
     if (!day) return
     void markBegunToday(today)
     setBegun(true)
     router.push(`/day/${day.id}`)
+  }
+
+  /*
+   * A devotion already read is just reopened. For one still to read, the first stop is
+   * a reminder to set the time apart — unless the member has asked not to see it again.
+   */
+  const open = () => {
+    if (!day) return
+    if (complete) return go()
+    void AsyncStorage.getItem(DISCLAIMER_OFF_KEY)
+      .then((off) => (off === '1' ? go() : setDisclaimerOpen(true)))
+      .catch(go)
   }
 
   /* The states that replace the devotion card, each a message rather than a study. */
@@ -404,11 +422,22 @@ export default function Today() {
           />
         }
       />
+
+      <StartDisclaimer
+        visible={disclaimerOpen}
+        language={language}
+        onCancel={() => setDisclaimerOpen(false)}
+        onContinue={(dontShowAgain) => {
+          setDisclaimerOpen(false)
+          if (dontShowAgain) void AsyncStorage.setItem(DISCLAIMER_OFF_KEY, '1').catch(() => {})
+          go()
+        }}
+      />
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDeeper },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   refreshLayer: { flex: 1 },
@@ -503,4 +532,4 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: theme.color.onInkDim,
   },
-})
+}))

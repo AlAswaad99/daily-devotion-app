@@ -12,7 +12,7 @@ import {
 } from '../../../src/data/repository'
 import { useProfile } from '../../../src/lib/profile'
 import { lineHeightFor } from '../../../src/lib/i18n'
-import { fonts, theme } from '../../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../../src/lib/theme'
 
 /**
  * The end of a series.
@@ -156,7 +156,7 @@ function Tile({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDarkest },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: {
@@ -224,4 +224,4 @@ const styles = StyleSheet.create({
   ctaArrow: { fontSize: 16, color: theme.color.inkDeep },
   secondary: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
   secondaryText: { fontSize: 14.5, color: theme.color.onInkSecondary },
-})
+}))

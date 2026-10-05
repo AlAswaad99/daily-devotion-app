@@ -21,6 +21,9 @@ export type IconName =
   | 'devotionLeaf'
   | 'sliders'
   | 'columns'
+  | 'compare'
+  | 'sun'
+  | 'moon'
   | 'bookmark'
   | 'chevronLeft'
   | 'chevronRight'
@@ -148,6 +151,30 @@ export function Icon({
           <Path d="M4 4.5h16v15H4z" {...common} />
           <Path d="M12 4.5v15" {...common} />
         </>
+      )}
+
+      {/* Two arrows passing each other — put two versions side by side. */}
+      {name === 'compare' && (
+        <>
+          <Path d="M8 3 4 7l4 4" {...common} />
+          <Path d="M4 7h16" {...common} />
+          <Path d="m16 21 4-4-4-4" {...common} />
+          <Path d="M20 17H4" {...common} />
+        </>
+      )}
+
+      {name === 'sun' && (
+        <>
+          <Circle cx="12" cy="12" r="4.5" {...common} />
+          <Path
+            d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19"
+            {...common}
+          />
+        </>
+      )}
+
+      {name === 'moon' && (
+        <Path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" {...common} />
       )}
 
       {name === 'bookmark' && (

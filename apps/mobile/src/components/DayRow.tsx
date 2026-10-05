@@ -3,7 +3,8 @@ import { formatEthiopic, type Language, type LibraryDay } from '@abide/domain'
 import { formatRef } from '@abide/content'
 import { Kicker, PaperCard, RiseFade, Subtitle, UiText } from './ui'
 import { translate } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
+import { useScheme } from '../lib/theme-provider'
 
 /**
  * One devotion, as a row.
@@ -28,6 +29,7 @@ export function DayRow({
   /** The library names the series on every row; inside one series that would be noise. */
   series?: string | undefined
 }) {
+  useScheme()
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0], vars?: Record<string, string | number>) =>
     translate(key, language, vars)
@@ -150,7 +152,7 @@ export function DayRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -185,4 +187,4 @@ const styles = StyleSheet.create({
     color: theme.color.inkFaint,
   },
   starOn: { color: theme.color.flame },
-})
+}))

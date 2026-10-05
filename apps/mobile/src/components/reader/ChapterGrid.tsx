@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Language } from '@abide/domain'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 
 const COLUMNS = 6
 const CELL = `${100 / COLUMNS}%`
@@ -43,7 +43,7 @@ export function ChapterGrid({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   slot: { width: CELL, padding: 4 },
   cell: {
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: theme.color.panel,
   },
-  cellOn: { backgroundColor: theme.color.inkDeep },
+  cellOn: { backgroundColor: theme.color.selected },
   num: { fontSize: 14, color: theme.color.inkBody, includeFontPadding: false },
   numOn: { color: theme.color.accentBright },
-})
+}))

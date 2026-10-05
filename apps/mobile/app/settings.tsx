@@ -22,7 +22,9 @@ import { translate } from '../src/lib/i18n'
 import { log } from '../src/lib/log'
 import { alert } from '../src/lib/alert'
 import { LANGUAGE_KEY } from '../src/lib/language'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
+import { useScheme } from '../src/lib/theme-provider'
+import { SchemePicker } from '../src/components/ThemeControls'
 
 /**
  * Everything a member can change about their own account.
@@ -37,6 +39,7 @@ import { fonts, theme } from '../src/lib/theme'
  * that can be left in an unsaved state is a settings screen that lies.
  */
 export default function Settings() {
+  useScheme()
   const { profile, language, refresh } = useProfile()
   const { signOut } = useSession()
   const router = useRouter()
@@ -271,6 +274,13 @@ export default function Settings() {
             </View>
           </View>
 
+          <View style={styles.section}>
+            <Kicker language={language} style={styles.sectionLabel}>
+              {t('sectionAppearance')}
+            </Kicker>
+            <SchemePicker language={language} />
+          </View>
+
           <Section label={t('sectionAccount')} language={language}>
             <Pressable
               accessibilityRole="button"
@@ -342,7 +352,7 @@ function Section({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
@@ -395,4 +405,4 @@ const styles = StyleSheet.create({
 
   footer: { alignItems: 'center', gap: 8, paddingTop: 6 },
   restart: { paddingVertical: 8, paddingHorizontal: 14 },
-})
+}))

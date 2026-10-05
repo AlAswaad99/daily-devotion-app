@@ -6,7 +6,7 @@ import {
 import { InkBackdrop } from '../Backdrop'
 import { Mascot } from '../Mascot'
 import { translate, lineHeightFor } from '../../lib/i18n'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 
 const GREETING: Record<PartOfDay, 'greetingMorning'> = {
   morning: 'greetingMorning',
@@ -61,7 +61,7 @@ export function NotificationPreview({
           */}
         <View style={styles.appIcon}>
           <LinearGradient
-            colors={['#A0331F', '#C6452A', '#8E2A18']}
+            colors={['#DC2B2E', '#D42327', '#C61F26']}
             locations={[0, 0.6, 1]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.42, y: 0.91 }}
@@ -103,7 +103,7 @@ export function NotificationPreview({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   stage: {
     marginTop: theme.space(4),
     borderRadius: theme.radius.sheet,
@@ -151,4 +151,4 @@ const styles = StyleSheet.create({
     letterSpacing: theme.tracking.kicker,
     color: theme.color.onInkSecondary,
   },
-})
+}))

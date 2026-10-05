@@ -5,7 +5,7 @@ import { formatRef } from '@abide/content'
 import type { Language, ScriptureRef } from '@abide/domain'
 import { chapterVerses, translationFor } from '../lib/scripture'
 import { lineHeightFor, translate } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 import { Kicker } from './ui'
 
 /**
@@ -92,7 +92,7 @@ export function KeyVerseCard({
         <Text
           style={[
             styles.verse,
-            { fontFamily: f.italic, lineHeight: lineHeightFor(language, 21) },
+            { fontFamily: f.italic, lineHeight: lineHeightFor(language, 17) },
           ]}
         >
           “{text}”
@@ -102,7 +102,7 @@ export function KeyVerseCard({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   card: {
     padding: 22,
     backgroundColor: '#131a0a',
@@ -112,5 +112,5 @@ const styles = StyleSheet.create({
   },
   cardSeamed: { borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
   label: { marginBottom: 10 },
-  verse: { fontSize: 21, color: '#eef2da' },
-})
+  verse: { fontSize: 17, color: '#eef2da' },
+}))

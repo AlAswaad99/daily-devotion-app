@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import type { Language } from '@abide/domain'
 import { translate } from '../../lib/i18n'
 import { RiseFade } from '../ui'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 
 export const CODE_LENGTH = 6
 
@@ -121,7 +121,7 @@ export function CodeEntry({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrap: { marginTop: 30 },
   boxes: { flexDirection: 'row', gap: 8 },
   box: {
@@ -188,4 +188,4 @@ const styles = StyleSheet.create({
   },
   tickMark: { fontSize: 15, color: theme.color.inkDeep, lineHeight: 18 },
   acceptedText: { fontSize: 14, color: theme.color.accentDeep },
-})
+}))

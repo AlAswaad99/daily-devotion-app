@@ -9,7 +9,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { Icon, type IconName } from './Icon'
 import { useNavVisibility } from '../lib/nav-visibility'
 import { useProfile } from '../lib/profile'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 /**
  * The bar that floats over every tab.
@@ -123,7 +123,7 @@ export function FloatingNav({ state, descriptors, navigation, insets }: BottomTa
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   bar: {
     position: 'absolute',
     left: 0,
@@ -162,4 +162,4 @@ const styles = StyleSheet.create({
   },
   chipFill: { ...StyleSheet.absoluteFillObject },
   label: { fontSize: 10, letterSpacing: 0.5 },
-})
+}))

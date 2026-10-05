@@ -15,9 +15,10 @@ import { CodeEntry, CODE_LENGTH } from '../src/components/onboarding/CodeEntry'
 import { Body, Kicker, Title } from '../src/components/ui'
 import { translate } from '../src/lib/i18n'
 import { log } from '../src/lib/log'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { LANGUAGE_KEY } from '../src/lib/language'
 import { useAudit } from '../src/lib/audit'
+import { useScheme } from '../src/lib/theme-provider'
 
 /**
  * Authentication only. The join code, language and part of day belong to
@@ -48,6 +49,7 @@ function toE164(raw: string): string {
 }
 
 export default function SignIn() {
+  useScheme()
   const { session, loading } = useSession()
   const insets = useSafeAreaInsets()
   const audit = useAudit()
@@ -347,7 +349,7 @@ export default function SignIn() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
@@ -400,4 +402,4 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 24, gap: 6 },
   switch: { alignItems: 'center', paddingVertical: 13 },
   switchText: { fontSize: 13.5, color: theme.color.kicker },
-})
+}))

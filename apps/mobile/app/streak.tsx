@@ -23,7 +23,7 @@ import {
 import { STREAK_COPY, fill, lineHeightFor } from '../src/lib/i18n'
 import { useProfile } from '../src/lib/profile'
 import { supabase } from '../src/lib/supabase'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { missedRun, streakState } from '../src/lib/v3-logic'
 import { isOnline } from '../src/sync/sync'
 
@@ -361,7 +361,7 @@ function Tile({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDarkest },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { paddingBottom: 40 },
@@ -438,4 +438,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,.06)',
   },
-})
+}))

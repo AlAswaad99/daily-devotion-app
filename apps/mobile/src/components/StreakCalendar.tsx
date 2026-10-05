@@ -5,7 +5,7 @@ import {
   type Language,
 } from '@abide/domain'
 import { translate } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 /**
  * The month grid, on the Ethiopian calendar.
@@ -242,7 +242,7 @@ function NavButton({
 
 const CELL = `${100 / 7}%`
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -305,4 +305,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: theme.color.onInkMuted,
   },
-})
+}))

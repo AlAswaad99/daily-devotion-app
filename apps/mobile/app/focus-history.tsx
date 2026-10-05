@@ -6,7 +6,7 @@ import { InkBackdrop } from '../src/components/Backdrop'
 import { Numeral, ScreenHeader, UiText } from '../src/components/ui'
 import { listSessions, summary, type PrayerSession, type PrayerSummary } from '../src/data/prayer'
 import { useProfile } from '../src/lib/profile'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 
 const mmss = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds))
@@ -127,7 +127,7 @@ function Tile({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDarkest },
   content: { paddingBottom: 40 },
 
@@ -152,4 +152,4 @@ const styles = StyleSheet.create({
   rowWhen: { fontSize: 12.5, color: theme.color.onInkDim, width: 70 },
   rowMain: { fontSize: 15, color: theme.color.onInk },
   rowNote: { fontSize: 12.5, color: theme.color.onInkDim },
-})
+}))

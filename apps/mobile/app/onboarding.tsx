@@ -14,7 +14,7 @@ import { translate } from '../src/lib/i18n'
 import { log } from '../src/lib/log'
 import { registerForPushNotifications, setAllPreferences } from '../src/lib/notifications'
 import { LANGUAGE_KEY } from '../src/lib/language'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { getAudit, useAudit } from '../src/lib/audit'
 
 /**
@@ -248,7 +248,7 @@ export default function Onboarding() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   stepBody: { paddingTop: theme.space(1), paddingBottom: theme.space(3) },
   nameInput: {
     marginTop: theme.space(2),
@@ -261,4 +261,4 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: theme.color.ink,
   },
-})
+}))

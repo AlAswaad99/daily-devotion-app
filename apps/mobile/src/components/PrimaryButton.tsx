@@ -5,7 +5,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 
@@ -126,7 +126,7 @@ export function PrimaryButton({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   button: {
     height: theme.layout.ctaHeight,
     borderRadius: theme.radius.md,
@@ -146,4 +146,4 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, letterSpacing: 0.4, color: theme.color.inkDeep },
   labelOff: { color: theme.color.inkFaint },
   arrow: { fontSize: 16, color: theme.color.inkDeep },
-})
+}))

@@ -60,7 +60,16 @@ export type Mood =
  * character scales by changing one number rather than by re-deriving the face.
  */
 const ART_W = 150
-const ART_H = 222
+const ART_H = 214
+
+/** The ribbon outline: rounded shoulders, straight sides, a V cut up from the bottom. */
+const RIBBON =
+  'M0,21 C0,9.4 9.4,0 21,0 L129,0 C140.6,0 150,9.4 150,21 L150,206.5 C150,211.2 147.9,212.6 143.6,210.35 L75,179.25 L6.4,210.35 C2.1,212.6 0,211.2 0,206.5 Z'
+
+/** Where the pupils sit in the whites: nudged toward the middle, as the artwork has them. */
+const PUPIL_L = 48.65
+const PUPIL_R = 101.35
+const PUPIL_Y = 79.95
 const DEFAULT_W = 56
 
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
@@ -602,33 +611,27 @@ function Face({
   lantern: boolean
 }) {
   /* The pupil squashes vertically about its own centre, which is what a blink looks like. */
-  const pupilProps = useAnimatedProps(() => ({ ry: 8 * lid.value }))
+  const pupilProps = useAnimatedProps(() => ({ ry: 12 * lid.value }))
+  const whiteProps = useAnimatedProps(() => ({ ry: 21 * Math.max(lid.value, 0.07) }))
+  const glintProps = useAnimatedProps(() => ({ ry: 3.5 * lid.value }))
   /* The wink lid drops from the top of the eye rather than closing about its middle. */
   const winkProps = useAnimatedProps(() => ({
-    ry: 18.5 * winkLid.value,
-    cy: 63 + 18.5 * winkLid.value,
+    ry: 21 * winkLid.value,
+    cy: 58.95 + 21 * winkLid.value,
   }))
 
   return (
     <View style={{ width, height }}>
       <Svg width={width} height={height} viewBox={`0 0 ${ART_W} ${ART_H}`}>
         <Defs>
-          {/*
-            * 155deg in CSS measures clockwise from north, so it runs down and slightly
-            * right — not the 45-degree diagonal an untranslated x2/y2 would give.
-            */}
-          <LinearGradient id="body" x1="0" y1="0" x2="0.42" y2="0.91">
+          <LinearGradient id="body" x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor={theme.gradient.mascot[0]} />
-            <Stop offset="0.4" stopColor={theme.gradient.mascot[1]} />
+            <Stop offset="0.55" stopColor={theme.gradient.mascot[1]} />
             <Stop offset="1" stopColor={theme.gradient.mascot[2]} />
           </LinearGradient>
-          <LinearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-          </LinearGradient>
           <LinearGradient id="lanternArm" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#8E2A18" />
-            <Stop offset="1" stopColor="#C6452A" />
+            <Stop offset="0" stopColor="#A8161B" />
+            <Stop offset="1" stopColor="#D42327" />
           </LinearGradient>
           <RadialGradient id="lanternGlass" cx="0.5" cy="0.58" r="0.75">
             <Stop offset="0" stopColor="#FBE8B8" />
@@ -652,75 +655,97 @@ function Face({
           * notch cut out of it. A grounded ellipse is the vector equivalent and is what
           * the eye reads as weight anyway.
           */}
-        <Ellipse cx="75" cy="206" rx="72" ry="26" fill="url(#cast)" />
+        <Ellipse cx="75" cy="207" rx="68" ry="22" fill="url(#cast)" />
 
         {/*
-          * The ribbon: square shoulders rounded at 18, straight sides, and a V notched
-          * up from the bottom edge to 82% of the height.
+          * The ribbon, as the Rive artboard draws it: rounded shoulders, straight sides and
+          * a V notched up from the bottom. The darker copy behind it, nudged down and left,
+          * is the thickness of the leather.
           */}
-        <Path
-          d={`M18,0 H132 A18,18 0 0 1 150,18 V222 L75,182 L0,222 V18 A18,18 0 0 1 18,0 Z`}
-          fill="url(#body)"
-        />
+        <Path d={RIBBON} fill="#A8161B" transform="translate(-2.5 2.5)" />
+        <Path d={RIBBON} fill="url(#body)" />
 
-        {/* The light down the left side, which is what stops it reading as a flat shape. */}
-        <Rect x="16" y="12" width="36" height="132" rx="18" fill="url(#sheen)" />
+        {/* The stitching, an inset dashed line that follows the outline. */}
+        <Path
+          d="M12,21.25 A9,9 0 0 1 21,12.25 L129,12.25 A9,9 0 0 1 138,21.25 L138,190.75 L75,166.05 L12,190.75 Z"
+          stroke="#A8161B"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray="5 3.6"
+          fill="none"
+        />
 
         {mood === 'sad' && (
           <>
             <Rect
               x="33"
-              y="52"
+              y="46"
               width="26"
               height="5"
               rx="2.5"
               fill={theme.mascotInk}
-              transform="rotate(-14 46 54.5)"
+              transform="rotate(-14 46 48.5)"
             />
             <Rect
-              x="88"
-              y="52"
+              x="91"
+              y="46"
               width="26"
               height="5"
               rx="2.5"
               fill={theme.mascotInk}
-              transform="rotate(14 101 54.5)"
+              transform="rotate(14 104 48.5)"
             />
           </>
         )}
 
-        <Ellipse cx="48.5" cy="81.5" rx="15.5" ry="17.5" fill="#ffffff" />
-        <Ellipse cx="101.5" cy="81.5" rx="15.5" ry="17.5" fill="#ffffff" />
-        <AnimatedEllipse cx="50" cy="82" rx="7" animatedProps={pupilProps} fill={theme.mascotInk} />
-        <AnimatedEllipse cx="103" cy="82" rx="7" animatedProps={pupilProps} fill={theme.mascotInk} />
+        <AnimatedEllipse cx="46.15" cy="79.95" rx="21" animatedProps={whiteProps} fill="#FFF8EE" />
+        <AnimatedEllipse cx="103.85" cy="79.95" rx="21" animatedProps={whiteProps} fill="#FFF8EE" />
+        <AnimatedEllipse cx={PUPIL_L} cy={PUPIL_Y} rx="12" animatedProps={pupilProps} fill="#5B2A14" />
+        <AnimatedEllipse cx={PUPIL_R} cy={PUPIL_Y} rx="12" animatedProps={pupilProps} fill="#5B2A14" />
+        <AnimatedEllipse cx={PUPIL_L + 2.5} cy={PUPIL_Y - 4} rx="3.5" animatedProps={glintProps} fill="#ffffff" />
+        <AnimatedEllipse cx={PUPIL_R + 2.5} cy={PUPIL_Y - 4} rx="3.5" animatedProps={glintProps} fill="#ffffff" />
 
         {/* The wink lid, in the body's own colour so it reads as the face closing. */}
-        <AnimatedEllipse cx="101.5" rx="16.5" animatedProps={winkProps} fill="#b23a22" />
+        <AnimatedEllipse cx="103.85" rx="22" animatedProps={winkProps} fill="#D42327" />
 
-        {(mood === 'idle' || mood === 'pleased' || mood === 'celebrating') && (
+        {mood === 'idle' && (
           <Path
-            d="M55,116 A20,20 0 0 0 95,116"
-            stroke={theme.mascotInk}
+            d="M54.5,111.25 C60,133.75 90,133.75 95.5,111.25"
+            stroke="#3A2218"
             strokeWidth="5"
             strokeLinecap="round"
             fill="none"
           />
         )}
 
+        {(mood === 'pleased' || mood === 'celebrating') && (
+          <>
+            <Path d="M56,109.75 L94,109.75 C94,138.75 56,138.75 56,109.75 Z" fill="#3A2218" />
+            <Ellipse cx="75" cy="127.5" rx="10" ry="5.5" fill="#E2574C" />
+          </>
+        )}
+
         {mood === 'waiting' && (
-          <Rect x="58" y="126" width="34" height="5" rx="2.5" fill={theme.mascotInk} />
+          <Path
+            d="M63,118.75 C68,127.75 82,127.75 87,118.75"
+            stroke="#3A2218"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            fill="none"
+          />
         )}
 
         {mood === 'sad' && (
           <>
             <Path
-              d="M57,142 A20,20 0 0 1 93,142"
-              stroke={theme.mascotInk}
+              d="M60,129.75 C66,115.75 84,115.75 90,129.75"
+              stroke="#3A2218"
               strokeWidth="5"
               strokeLinecap="round"
               fill="none"
             />
-            <Ellipse cx="51.5" cy="110.5" rx="4.5" ry="6.5" fill="#9CCBE8" />
+            <Ellipse cx="41" cy="103" rx="4.5" ry="6.5" fill="#9CCBE8" />
           </>
         )}
       </Svg>
@@ -827,7 +852,7 @@ const styles = StyleSheet.create({
   marker: { position: 'absolute', top: 0, left: 0, width: 16, height: 16, backgroundColor: '#000' },
 
   lantern: { position: 'absolute' },
-  lanternArm: { position: 'absolute', backgroundColor: '#A0331F' },
+  lanternArm: { position: 'absolute', backgroundColor: '#A8161B' },
   lanternHandle: { position: 'absolute', borderColor: '#4a3a1e' },
   lanternMetal: { position: 'absolute', backgroundColor: '#4a3a1e' },
   lanternGlass: {

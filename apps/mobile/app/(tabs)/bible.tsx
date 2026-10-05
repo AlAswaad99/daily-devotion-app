@@ -14,7 +14,7 @@ import { Icon } from '../../src/components/Icon'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
 import { ReaderSheet, type ReaderSheetHandle } from '../../src/components/reader/ReaderSheet'
 import { BackButton, Body, Kicker, Title } from '../../src/components/ui'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import {
   bookName, chapterCount, chapterVerses, listTranslations, openExternally,
   translationFor, type Translation, type Verse,
@@ -23,6 +23,8 @@ import {
   isBookmarked, listHighlights, setHighlight, readerFontScale, setReaderFontScale,
   toggleBookmark,
 } from '../../src/data/reader'
+import { useScheme } from '../../src/lib/theme-provider'
+import { ThemeToggleButton } from '../../src/components/ThemeControls'
 
 /**
  * The reader.
@@ -36,6 +38,7 @@ import {
  * the shipping path until Biblica grants permission, not a fallback for errors.
  */
 export default function Bible() {
+  useScheme()
   const { profile, language, t, refresh } = useProfile()
   const readerLanguage = profile?.reader_language ?? language
   const insets = useSafeAreaInsets()
@@ -296,6 +299,8 @@ export default function Bible() {
             {readerLanguage === 'am' ? t('bibleHeaderAm') : t('bibleHeaderEn')}
           </Kicker>
 
+          <ThemeToggleButton language={language} bare />
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('readerCompare')}
@@ -304,7 +309,7 @@ export default function Bible() {
             style={[styles.iconButton, translationCount < 2 && styles.iconButtonDim]}
           >
             <Icon
-              name="columns"
+              name="compare"
               size={18}
               colour={translationCount < 2 ? theme.color.inkFaint : theme.color.inkMuted}
             />
@@ -470,7 +475,7 @@ function Step({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centre: {
     flex: 1,
@@ -501,7 +506,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: theme.color.inkDeep,
+    backgroundColor: theme.color.selected,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -523,7 +528,7 @@ const styles = StyleSheet.create({
    * is why this style has no `fontSize` for a font to hang on.
    */
   verseNumber: { fontSize: 11, color: theme.color.accent },
-  verseText: { color: '#262c17' },
+  verseText: { color: theme.color.verseText },
 
   footer: {
     flexDirection: 'row',
@@ -540,4 +545,4 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.surface,
   },
   pagerText: { fontSize: 13, color: theme.color.accent },
-})
+}))

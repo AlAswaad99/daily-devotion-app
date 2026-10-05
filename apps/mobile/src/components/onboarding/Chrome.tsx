@@ -5,7 +5,7 @@ import type { Language } from '@abide/domain'
 import { PaperBackdrop } from '../Backdrop'
 import { PrimaryButton } from '../PrimaryButton'
 import { lineHeightFor, translate } from '../../lib/i18n'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 
 /**
  * The frame every onboarding step shares: back arrow, step counter, language pill,
@@ -144,7 +144,7 @@ export function OnboardingChrome({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
 
   header: {
@@ -203,4 +203,4 @@ const styles = StyleSheet.create({
 
   secondary: { alignSelf: 'center', paddingVertical: 13, paddingHorizontal: 12 },
   secondaryText: { fontSize: 13.5, color: theme.color.kicker },
-})
+}))

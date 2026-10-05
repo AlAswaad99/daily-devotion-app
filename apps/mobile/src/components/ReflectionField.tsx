@@ -4,7 +4,7 @@ import {
 } from 'react-native'
 import { useProfile } from '../lib/profile'
 import { lineHeightFor, translate } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 /**
  * A reflection box that saves itself, with a button that says so.
@@ -111,7 +111,7 @@ export function ReflectionField({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrap: { gap: 10 },
   /* Inset, borderless: it sits inside a white card that already has an edge. */
   input: {
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     fontSize: 16,
-    color: '#2c3318',
+    color: theme.color.inputText,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   note: { flex: 1, fontSize: 12, color: theme.color.accent },
@@ -129,10 +129,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: 24,
-    backgroundColor: theme.color.inkDeep,
+    backgroundColor: theme.color.selected,
   },
   saveOff: { backgroundColor: theme.color.ctaOff },
   saveText: { fontSize: 13, color: theme.color.accentBright },
   saveTextOff: { color: theme.color.inkFaint },
   quiet: { fontSize: 11, color: theme.color.inkMuted, textAlign: 'right' },
-})
+}))

@@ -13,7 +13,8 @@ import { Icon } from '../../src/components/Icon'
 import {
   Kicker, ProgressBar, RiseFade, ScreenHeader, Subtitle, Title, UiText,
 } from '../../src/components/ui'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
 
 /**
  * One series, part by part.
@@ -25,6 +26,7 @@ import { fonts, theme } from '../../src/lib/theme'
  * still learn that the summary is there and waiting.
  */
 export default function BookDetail() {
+  useScheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { language, t, today } = useProfile()
   const router = useRouter()
@@ -180,7 +182,7 @@ export default function BookDetail() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 20, paddingBottom: theme.layout.navClearance, gap: 9 },
@@ -202,7 +204,7 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 14,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.color.inkDeep,
+    backgroundColor: theme.color.selected,
     ...theme.shadow.cardBig,
   },
   summaryShut: { backgroundColor: theme.color.panel },
@@ -227,4 +229,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-})
+}))

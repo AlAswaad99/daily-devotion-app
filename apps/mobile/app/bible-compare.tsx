@@ -7,10 +7,11 @@ import { PaperBackdrop } from '../src/components/Backdrop'
 import { ScreenHeader } from '../src/components/ui'
 import { useProfile } from '../src/lib/profile'
 import { lineHeightFor, translate } from '../src/lib/i18n'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 import {
   bookName, chapterVerses, listTranslations, type Translation, type Verse,
 } from '../src/lib/scripture'
+import { useScheme } from '../src/lib/theme-provider'
 
 /**
  * The chapter currently open in the reader, in every bundled language at once.
@@ -20,6 +21,7 @@ import {
  * position would fight that rather than help someone actually comparing wording.
  */
 export default function BibleCompare() {
+  useScheme()
   const { language } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -103,7 +105,7 @@ export default function BibleCompare() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { paddingHorizontal: 20, paddingBottom: 12 },
@@ -121,4 +123,4 @@ const styles = StyleSheet.create({
   },
   verseText: { fontSize: 14.5, color: theme.color.inkBody, marginBottom: 9 },
   verseNumber: { fontSize: 10.5, color: theme.color.accent },
-})
+}))

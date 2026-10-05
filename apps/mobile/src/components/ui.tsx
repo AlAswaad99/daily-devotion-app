@@ -10,7 +10,7 @@ import { useEffect } from 'react'
 import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
 import { lineHeightFor } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 /**
  * The type and surface primitives every v3 screen is built from.
@@ -450,7 +450,7 @@ export function ScreenHeader({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   paperCard: {
     backgroundColor: theme.color.surface,
     borderWidth: 1,
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
     maxWidth: 220,
   },
   chipSmall: { paddingVertical: 6, paddingHorizontal: 13 },
-  chipOn: { backgroundColor: theme.color.inkDeep, borderColor: theme.color.inkDeep },
+  chipOn: { backgroundColor: theme.color.selected, borderColor: theme.color.selected },
   chipText: { color: theme.color.chipIdle },
   chipTextOn: { color: theme.color.accentBright },
   /* Negative margin so a padded list can still scroll its chips edge to edge. */
@@ -496,10 +496,10 @@ const styles = StyleSheet.create({
     width: theme.layout.backButton,
     height: theme.layout.backButton,
     borderRadius: theme.layout.backButton / 2,
-    backgroundColor: theme.color.inkDeep,
+    backgroundColor: theme.color.selected,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backTranslucent: { backgroundColor: 'rgba(255,255,255,.08)' },
   backArrow: { fontSize: 17, lineHeight: 20, color: theme.color.accentBright },
-})
+}))

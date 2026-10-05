@@ -3,11 +3,16 @@ import type { Language } from '@abide/domain'
 /**
  * The design tokens, from the approved v3 design.
  *
- * Two surface families, and the split is semantic rather than a light/dark mode.
- * Ritual screens — Today, Streak, Focus, onboarding, celebration — are ink: near
- * black with an olive cast. Reading screens — devotion detail, Bible, the library,
- * reflections, settings — are paper: a warm green-grey card stack. There is no user
- * toggle, so nothing here is conditional on a colour scheme.
+ * Two surface families. Ritual screens — Today, Streak, Focus, onboarding,
+ * celebration — are ink: near black with an olive cast, and never change. Reading
+ * screens — devotion detail, Bible, the library, reflections, settings — are paper: a
+ * warm green-grey card stack by default, and the same olive ink when the member picks
+ * dark. Only the paper tokens (and `ink`, which is the text colour on paper) have a
+ * dark cut; everything that is already ink-coloured is shared.
+ *
+ * `theme.color` is read through a proxy over whichever palette is active, so every
+ * existing `theme.color.x` follows the scheme without a call-site change. Styles that
+ * read it must be built through `themedStyles` so they are rebuilt on a switch.
  *
  * The key names are unchanged from the previous cream/terracotta palette on purpose:
  * every screen picked up the new colours the moment this file landed, and the per-screen
@@ -17,8 +22,7 @@ import type { Language } from '@abide/domain'
  * Archivo and Newsreader have no Ethiopic coverage — so a face cannot be named without
  * knowing the language, and every caller goes through `fonts(language)` below.
  */
-export const theme = {
-  color: {
+const lightColor = {
     /* Paper — the reading surfaces. The gradient runs bg → bgDeep top to bottom. */
     bg: '#F2F3E2',
     bgDeep: '#E9EDD4',
@@ -85,9 +89,9 @@ export const theme = {
     flameMid: '#E8843C',
     flameDeep: '#C05A16',
     flamePale: '#FBE8B8',
-    /** Reflection date tags in the journal list. */
-    tagBg: '#FAEBCF',
-    tagInk: '#8a6224',
+    /** Reflection tags: the date on a journal card, and the pill on a library row. Lime, like every other chip. */
+    tagBg: 'rgba(94,126,51,.13)',
+    tagInk: '#3f5622',
 
     danger: '#B4432B',
     /** A day the user missed. Warmer than danger — a gap, not an error. */
@@ -99,18 +103,125 @@ export const theme = {
     /** Retained for the prayer card, which keeps a warmer ground than the body. */
     prayer: '#F3F5E6',
     success: '#5E7E33',
-  },
+
+    /** Text typed into a field on paper. */
+    inputText: '#2c3318',
+    /** Scripture in the reader. */
+    verseText: '#262c17',
+    /** Switch track, off. */
+    trackOff: '#d5dac4',
+    /** Switch knob. */
+    knob: '#ffffff',
+    /** A chosen chip, card or cell on paper. */
+    selected: '#16200c',
+  }
+
+export type ThemeColors = { [K in keyof typeof lightColor]: string }
+export type ColorScheme = 'light' | 'dark'
+
+/**
+ * The paper tokens in dark. Anything not named here keeps its light value, which is
+ * deliberate: lime, amber, the ink family and the on-ink text all read the same on
+ * both grounds.
+ */
+const darkColor: Partial<ThemeColors> = {
+  bg: '#141a0c',
+  bgDeep: '#0e1308',
+  surface: '#1e2614',
+  field: '#252e19',
+  panel: '#242d18',
+  line: '#333d24',
+
+  ink: '#eef2da',
+  inkBody: '#d6ddc0',
+  inkBodySoft: '#bfc9a4',
+  inkSecondary: '#a6b18b',
+  inkMuted: '#8a966f',
+  inkFaint: '#7a8662',
+  kicker: '#9db35f',
+
+  accent: '#a9c86a',
+  accentDeep: '#c9dd96',
+  accentSoft: '#242d18',
+
+  chipIdle: '#a6b28a',
+  navIdle: '#9aa87e',
+  track: '#2c3720',
+  calRead: '#e8eed6',
+  calDim: '#7a8662',
+  footnote: '#6f7b57',
+  ctaOff: '#283219',
+  stepOff: '#55633f',
+
+  tagBg: 'rgba(169,200,106,.16)',
+  tagInk: '#c9dd96',
+  prayer: '#1e2614',
+
+  inputText: '#e6ecd0',
+  verseText: '#e3e9cb',
+  trackOff: '#3a4627',
+  knob: '#f3f5e4',
+  selected: '#3b4c22',
+}
+
+const palettes: Record<ColorScheme, ThemeColors> = {
+  light: lightColor,
+  dark: { ...lightColor, ...darkColor },
+}
+
+let activeScheme: ColorScheme = 'light'
+let schemeVersion = 0
+
+/** Called by the provider, synchronously, before anything below it renders. */
+export function setActiveScheme(next: ColorScheme) {
+  if (next === activeScheme) return
+  activeScheme = next
+  schemeVersion += 1
+}
+
+export const getActiveScheme = () => activeScheme
+
+const colorProxy = new Proxy({} as ThemeColors, {
+  get: (_target, key: string) => palettes[activeScheme][key as keyof ThemeColors],
+})
+
+/**
+ * `StyleSheet.create` for styles that read `theme.color`.
+ *
+ * A plain `StyleSheet.create` at module level reads the palette once, at import, and
+ * is wrong the moment the scheme changes. This builds lazily and rebuilds whenever the
+ * scheme has changed since the last read, so `styles.x` is always current for the
+ * render that reads it.
+ */
+export function themedStyles<T extends object>(build: () => T): T {
+  let built: T | null = null
+  let builtFor = -1
+  return new Proxy({} as T, {
+    get: (_target, key) => {
+      if (built === null || builtFor !== schemeVersion) {
+        built = build()
+        builtFor = schemeVersion
+      }
+      return built[key as keyof T]
+    },
+  })
+}
+
+export const theme = {
+  color: colorProxy,
 
   /** Mascot and sky are gradients, so they live outside the flat colour map. */
   gradient: {
     cta: ['#D9E8A8', '#8FB052', '#6f9440'] as const,
     ctaStops: [0, 0.72, 1] as const,
-    paper: ['#F2F3E2', '#E9EDD4'] as const,
+    get paper(): readonly [string, string] {
+      return activeScheme === 'dark' ? ['#141a0c', '#0e1308'] : ['#F2F3E2', '#E9EDD4']
+    },
     inkWelcome: ['#2c3a14', '#18220a', '#070c03'] as const,
     inkStreak: ['#22300F', '#141D09', '#0A1005'] as const,
     /** The notification-preview panel's own two-stop mix, lit from directly overhead. */
     inkNotification: ['#2c3a16', '#131a0a', '#131a0a'] as const,
-    mascot: ['#A0331F', '#C6452A', '#8E2A18'] as const,
+    mascot: ['#DC2B2E', '#D42327', '#C61F26'] as const,
     mascotStops: [0, 0.4, 1] as const,
     flame: ['#F6BC45', '#E8843C', '#C05A16'] as const,
   },

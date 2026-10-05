@@ -10,7 +10,7 @@ import { Mascot } from '../src/components/Mascot'
 import { useSession } from '../src/lib/session'
 import { translate, lineHeightFor } from '../src/lib/i18n'
 import { LANGUAGE_KEY } from '../src/lib/language'
-import { fonts, theme } from '../src/lib/theme'
+import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useAudit } from '../src/lib/audit'
 
 /**
@@ -105,7 +105,7 @@ export default function Welcome() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDarkest },
 
   langPill: {
@@ -162,4 +162,4 @@ const styles = StyleSheet.create({
   ctaFill: { borderRadius: theme.radius.md },
   ctaText: { fontSize: 15, letterSpacing: 0.4, color: theme.color.inkDeep },
   ctaArrow: { fontSize: 16, color: theme.color.inkDeep },
-})
+}))

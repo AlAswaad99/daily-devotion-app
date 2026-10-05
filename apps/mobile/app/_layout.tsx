@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as Notifications from 'expo-notifications'
-import { Image, Platform, StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Stack, router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
@@ -10,8 +11,10 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { SessionProvider } from '../src/lib/session'
 import { ProfileProvider } from '../src/lib/profile'
 import { useAppFonts } from '../src/lib/fonts'
-import { theme } from '../src/lib/theme'
+import { InkBackdrop } from '../src/components/Backdrop'
+import { theme, themedStyles } from '../src/lib/theme'
 import { auditEnabled, loadAudit, useAudit } from '../src/lib/audit'
+import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
 
 /* Audit mode only (dev): the design frame's safe area, so headers line up with it. */
 const DESIGN_INSETS = { top: 44, bottom: 0, left: 0, right: 0 }
@@ -28,18 +31,68 @@ const DESIGN_INSETS = { top: 44, bottom: 0, left: 0, right: 0 }
 void SplashScreen.preventAutoHideAsync().catch(() => {})
 
 /**
- * The real splash: a plain full-bleed `Image`, which — unlike the native
- * splash-screen API — actually supports `resizeMode="cover"` on every
- * platform. It's the same asset app.json points the native splash at, so the
- * handoff between the two is invisible.
+ * The real splash.
+ *
+ * Android 12+'s native splash can only draw a small icon inside a circular mask on a solid
+ * ground — it has no "cover" mode, whatever `resizeMode` app.json asks for — so the
+ * native one shows just the mascot, at the size the mask allows, and this takes over from
+ * it. The mascot here starts at exactly that native size and grows to its real one, so the
+ * handoff reads as the splash arriving rather than as one image being swapped for another.
+ * The wordmark is an image, not text: this renders before the fonts are loaded.
  */
+const NATIVE_ICON_DP = 288
+const NATIVE_MASCOT_FRACTION = 580 / 1152
+const MASCOT_ASPECT = 1536 / 1117
+
 function SplashOverlay() {
+  const { width, height } = useWindowDimensions()
+  const mascotW = Math.min(width * 0.56, 280)
+  const mascotH = mascotW * MASCOT_ASPECT
+  const nativeH = NATIVE_ICON_DP * NATIVE_MASCOT_FRACTION
+  const grow = useSharedValue(0)
+
+  useEffect(() => {
+    grow.value = withTiming(1, { duration: 650, easing: Easing.out(Easing.cubic) })
+  }, [grow])
+
+  const mascotStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: nativeH / mascotH + (1 - nativeH / mascotH) * grow.value }],
+  }))
+  const wordStyle = useAnimatedStyle(() => ({
+    opacity: grow.value,
+    transform: [{ translateY: 14 * (1 - grow.value) }],
+  }))
+
   return (
     <View style={styles.splash}>
-      <Image
-        source={require('../assets/images/splash.png')}
-        style={StyleSheet.absoluteFillObject}
-        resizeMode="cover"
+      <InkBackdrop variant="welcome" />
+      <Animated.Image
+        source={require('../assets/images/mascot.png')}
+        resizeMode="contain"
+        style={[
+          {
+            position: 'absolute',
+            width: mascotW,
+            height: mascotH,
+            left: (width - mascotW) / 2,
+            top: (height - mascotH) / 2,
+          },
+          mascotStyle,
+        ]}
+      />
+      <Animated.Image
+        source={require('../assets/images/wordmark.png')}
+        resizeMode="contain"
+        style={[
+          {
+            position: 'absolute',
+            width: Math.min(width * 0.5, 240),
+            height: Math.min(width * 0.5, 240) * (189 / 672),
+            left: (width - Math.min(width * 0.5, 240)) / 2,
+            top: (height + mascotH) / 2 + 22,
+          },
+          wordStyle,
+        ]}
       />
     </View>
   )
@@ -53,9 +106,18 @@ function SplashOverlay() {
  * enough to register, which is indistinguishable from the full-bleed fix not
  * having shipped at all.
  */
-const SPLASH_MIN_MS = 600
+const SPLASH_MIN_MS = 1100
 
 export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <RootLayoutInner />
+    </ThemeProvider>
+  )
+}
+
+function RootLayoutInner() {
+  const { scheme } = useScheme()
   const fontsReady = useAppFonts()
   const audit = useAudit()
   const [splashMinElapsed, setSplashMinElapsed] = useState(false)
@@ -114,7 +176,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
       <ProfileProvider>
-        <StatusBar style="auto" />
+        <StatusBar style={scheme === 'dark' ? 'light' : 'auto'} />
         <SafeAreaInsetsContext.Provider value={audit.insets ? DESIGN_INSETS : null}>
         <BottomSheetModalProvider>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.color.bg } }}>
@@ -140,9 +202,9 @@ export default function RootLayout() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   windowSurround: { flex: 1, backgroundColor: theme.color.inkDarkest },
   /** Tablet-width cap: 768 is the common iPad-portrait breakpoint. */
   appColumn: { flex: 1, width: '100%', maxWidth: 768, alignSelf: 'center' },
   splash: { flex: 1, backgroundColor: '#0a1005' },
-})
+}))

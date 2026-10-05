@@ -13,7 +13,7 @@ import { DayScene } from '../DayScene'
 import { Icon } from '../Icon'
 import { Kicker } from '../ui'
 import { translate } from '../../lib/i18n'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 
 /**
  * Choosing when to read: four skies, then a nudge.
@@ -257,7 +257,7 @@ function StepButton({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   kicker: { marginTop: 28 },
 
   grid: {
@@ -384,4 +384,4 @@ const styles = StyleSheet.create({
     color: theme.color.accentDeep,
     includeFontPadding: false,
   },
-})
+}))

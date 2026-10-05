@@ -22,8 +22,10 @@ import { ReflectionField } from '../../src/components/ReflectionField'
 import { SummaryQuestions } from '../../src/components/SummaryQuestions'
 import { BackButton, Body, Kicker, PaperCard, Title } from '../../src/components/ui'
 import { WEEKDAYS, lineHeightFor, translate } from '../../src/lib/i18n'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { log } from '../../src/lib/log'
+import { useScheme } from '../../src/lib/theme-provider'
+import { ThemeToggleButton } from '../../src/components/ThemeControls'
 
 interface SummaryQuestion {
   ordinal: number
@@ -45,6 +47,7 @@ const progressKey = (dayId: string) => `abide.reading.${dayId}`
  * completion — each in the design's own vocabulary rather than in the old one.
  */
 export default function DevotionDetail() {
+  useScheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { profile, language, t, today, refresh } = useProfile()
   const router = useRouter()
@@ -255,6 +258,7 @@ export default function DevotionDetail() {
           <Kicker language={language} style={styles.headerKicker}>
             {kicker}
           </Kicker>
+          <ThemeToggleButton language={language} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={favourite ? t('readerUnbookmark') : t('readerBookmark')}
@@ -312,6 +316,13 @@ export default function DevotionDetail() {
 
           {day.kind === 'devotion' && (
             <>
+              {/* The devotion's own words come first; the verse that grounds them follows. */}
+              <View style={styles.purpose}>
+                <Body language={language} size={17.5} colour={theme.color.inkBody}>
+                  {pick(day.purpose_en, day.purpose_am)}
+                </Body>
+              </View>
+
               {keyVerse && (
                 <View style={styles.verseBlock}>
                   <KeyVerseCard
@@ -349,15 +360,24 @@ export default function DevotionDetail() {
               )}
 
               <View style={styles.paragraphs}>
-                <Body language={language} size={17.5} colour={theme.color.inkBody}>
-                  {pick(day.purpose_en, day.purpose_am)}
-                </Body>
-
                 {pick(day.prayer_en, day.prayer_am).trim().length > 0 && (
                   <View style={styles.prayer}>
-                    <Kicker language={language} style={styles.prayerKicker}>
-                      {t('prayer')}
-                    </Kicker>
+                    <View style={styles.prayerHead}>
+                      <Kicker language={language} style={styles.prayerKicker}>
+                        {t('prayer')}
+                      </Kicker>
+                      {/* Straight into the timer: the prayer is a thing to sit with, not only read. */}
+                      <Pressable
+                        accessibilityRole="button"
+                        style={styles.prayNow}
+                        onPress={() => router.push('/(tabs)/focus')}
+                      >
+                        <Icon name="focus" size={14} colour={theme.color.accentDeep} />
+                        <Text style={[styles.prayNowText, { fontFamily: f.label }]}>
+                          {t('prayNow')}
+                        </Text>
+                      </Pressable>
+                    </View>
                     <Body language={language} size={17.5} colour={theme.color.inkBody}>
                       {pick(day.prayer_en, day.prayer_am)}
                     </Body>
@@ -471,7 +491,7 @@ export default function DevotionDetail() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { paddingBottom: 130 },
@@ -507,6 +527,7 @@ const styles = StyleSheet.create({
   meta: { marginTop: 8, fontSize: 12, color: theme.color.inkMuted },
   lede: { marginTop: 8 },
 
+  purpose: { marginTop: 22 },
   verseBlock: { marginTop: 22 },
   bibleBar: {
     flexDirection: 'row',
@@ -539,7 +560,23 @@ const styles = StyleSheet.create({
 
   paragraphs: { marginTop: 26, gap: 14 },
   prayer: { gap: 6 },
-  prayerKicker: { marginTop: 8 },
+  prayerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  prayerKicker: {},
+  prayNow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.pill,
+    backgroundColor: 'rgba(94,126,51,.13)',
+  },
+  prayNowText: { fontSize: 12, color: theme.color.accentDeep },
 
   crossRefs: { marginTop: 26, gap: 10 },
   refRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -571,4 +608,4 @@ const styles = StyleSheet.create({
   },
   doneAlreadyText: { fontSize: 14.5, color: theme.color.accentDeep },
   error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
-})
+}))

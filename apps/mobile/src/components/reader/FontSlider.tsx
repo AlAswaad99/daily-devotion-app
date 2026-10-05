@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
-import { theme } from '../../lib/theme'
+import { theme, themedStyles } from '../../lib/theme'
 
 const THUMB = 26
 const TRACK_HEIGHT = 6
@@ -74,7 +74,7 @@ export function FontSliderScale({ label }: { label: 'small' | 'large' }) {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   track: {
     height: THUMB,
     justifyContent: 'center',
@@ -110,4 +110,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   scaleGlyphLarge: { fontSize: 20, color: theme.color.inkSecondary },
-})
+}))

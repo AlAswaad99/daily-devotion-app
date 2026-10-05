@@ -12,7 +12,8 @@ import { useProfile } from '../../src/lib/profile'
 import { lineHeightFor, translate } from '../../src/lib/i18n'
 import { Chip, ChipRow } from '../../src/components/ui'
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
 
 /**
  * Everything the user has written, newest first.
@@ -31,6 +32,7 @@ import { fonts, theme } from '../../src/lib/theme'
 /** Months back, or null for everything. */
 
 export default function Reflect() {
+  useScheme()
   const { language, sync } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -225,7 +227,7 @@ export default function Reflect() {
                 styles.body,
                 { fontFamily: f.body, lineHeight: lineHeightFor(language, 15) },
               ]}
-              numberOfLines={3}
+              numberOfLines={2}
             >
               {item.body}
             </Text>
@@ -237,7 +239,7 @@ export default function Reflect() {
 }
 
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
@@ -277,7 +279,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 11,
     fontSize: 13,
-    color: '#2c3318',
+    color: theme.color.inputText,
     backgroundColor: theme.color.surface,
   },
   toWord: { fontSize: 12, color: theme.color.inkFaint },
@@ -301,7 +303,7 @@ const styles = StyleSheet.create({
     gap: theme.space(0.75),
   },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: theme.space(1) },
-  /* Amber, so the date reads as a tag rather than as more meta text. */
+  /* Lime, so the date reads as a tag rather than as more meta text. */
   dateTag: {
     paddingVertical: 3,
     paddingHorizontal: 9,
@@ -312,4 +314,4 @@ const styles = StyleSheet.create({
   cardSeries: { flex: 1, fontSize: 12, color: theme.color.inkMuted },
   cardTitle: { fontSize: 21, lineHeight: 25, color: theme.color.ink },
   body: { fontSize: 15, color: theme.color.inkBodySoft },
-})
+}))

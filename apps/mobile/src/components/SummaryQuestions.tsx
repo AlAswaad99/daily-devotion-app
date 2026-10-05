@@ -3,7 +3,7 @@ import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
 import { ReflectionField } from './ReflectionField'
 import { lineHeightFor, translate } from '../lib/i18n'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 export interface SummaryQuestion {
   ordinal: number
@@ -91,7 +91,7 @@ export function SummaryQuestions({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrap: { gap: 12 },
 
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space(1.5) },
@@ -143,4 +143,4 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     backgroundColor: theme.color.field,
   },
-})
+}))

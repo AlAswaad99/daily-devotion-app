@@ -18,7 +18,8 @@ import {
 } from '../../src/components/ui'
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
 import { translate } from '../../src/lib/i18n'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
 
 /**
  * The devotions library: current and past books only.
@@ -31,6 +32,7 @@ import { fonts, theme } from '../../src/lib/theme'
  * is applied, and a flat list of days the moment a search, a status or a date range is.
  */
 export default function Devotions() {
+  useScheme()
   const { language, t, today, sync } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -294,7 +296,7 @@ function SeriesCard({
     translate(key, language, vars)
 
   const badge = current
-    ? { label: t('badgeContinue'), bg: theme.color.inkDeep, fg: theme.color.accentBright, border: 'transparent' }
+    ? { label: t('badgeContinue'), bg: theme.color.selected, fg: theme.color.accentBright, border: 'transparent' }
     : complete
       ? { label: t('badgeComplete'), bg: theme.color.accentPale, fg: theme.color.accentDeep, border: 'transparent' }
       : { label: t('badgeInProgress'), bg: 'transparent', fg: theme.color.inkMuted, border: theme.color.line }
@@ -343,7 +345,7 @@ function SeriesCard({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: {
@@ -368,7 +370,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 14,
   },
-  searchInput: { flex: 1, fontSize: 15, color: '#2c3318', padding: 0 },
+  searchInput: { flex: 1, fontSize: 15, color: theme.color.inputText, padding: 0 },
   clear: { fontSize: 16, lineHeight: 18, color: theme.color.inkFaint },
 
   dates: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -380,7 +382,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 11,
     fontSize: 13,
-    color: '#2c3318',
+    color: theme.color.inputText,
     backgroundColor: theme.color.surface,
   },
   resultCount: { marginTop: 4 },
@@ -432,11 +434,11 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: theme.color.inkDeep,
+    backgroundColor: theme.color.selected,
     alignItems: 'center',
     justifyContent: 'center',
   },
   seriesBar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   bar: { flex: 1 },
   seriesMeta: { marginTop: 7 },
-})
+}))

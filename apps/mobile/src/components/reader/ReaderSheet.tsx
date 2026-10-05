@@ -27,10 +27,11 @@ import {
   type SearchHit,
   type Translation,
 } from '../../lib/scripture'
-import { fonts, theme } from '../../lib/theme'
+import { fonts, theme, themedStyles } from '../../lib/theme'
 import { Icon } from '../Icon'
 import { LanguageCards } from '../LanguageCards'
 import { Kicker, UiText } from '../ui'
+import { useScheme } from '../../lib/theme-provider'
 import { ChapterGrid } from './ChapterGrid'
 import { FontSlider, FontSliderScale } from './FontSlider'
 
@@ -86,6 +87,7 @@ export const ReaderSheet = forwardRef<
   },
   ref,
 ) {
+  useScheme()
   const sheet = useRef<BottomSheetModal>(null)
   const [pickerBook, setPickerBook] = useState<number | null>(null)
   const [pickerChapters, setPickerChapters] = useState(0)
@@ -397,7 +399,7 @@ function Section({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   sheetBg: {
     backgroundColor: theme.color.bg,
     borderTopLeftRadius: theme.radius.sheet,
@@ -456,7 +458,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 11,
     fontSize: 15,
-    color: '#2c3318',
+    color: theme.color.inputText,
   },
   clear: { fontSize: 18, lineHeight: 20, color: theme.color.inkFaint },
 
@@ -492,4 +494,4 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   hitText: { fontSize: 14, color: theme.color.inkBody },
-})
+}))

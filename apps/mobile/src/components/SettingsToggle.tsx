@@ -6,7 +6,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { LinearGradient } from 'expo-linear-gradient'
-import { theme } from '../lib/theme'
+import { theme, themedStyles } from '../lib/theme'
 
 const TRACK_W = 50
 const TRACK_H = 30
@@ -69,7 +69,7 @@ export function SettingsToggle({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   track: {
     width: TRACK_W,
     height: TRACK_H,
@@ -78,17 +78,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     overflow: 'hidden',
   },
-  trackOff: { backgroundColor: '#d5dac4' },
+  trackOff: { backgroundColor: theme.color.trackOff },
   fill: { ...StyleSheet.absoluteFillObject, borderRadius: TRACK_H / 2 },
   knob: {
     width: KNOB,
     height: KNOB,
     borderRadius: KNOB / 2,
-    backgroundColor: '#ffffff',
+    backgroundColor: theme.color.knob,
     shadowColor: '#1f2612',
     shadowOpacity: 0.25,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
-})
+}))

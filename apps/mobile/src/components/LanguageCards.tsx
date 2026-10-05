@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Language } from '@abide/domain'
 import { UiText } from './ui'
-import { fonts, theme } from '../lib/theme'
+import { fonts, theme, themedStyles } from '../lib/theme'
 
 /**
  * Two cards side by side, each a script tag and its name.
@@ -56,7 +56,7 @@ export function LanguageCards({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   langRow: { flexDirection: 'row', gap: 10 },
   langCard: {
     flex: 1,
@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
     borderColor: theme.color.line,
     backgroundColor: theme.color.surface,
   },
-  langCardOn: { backgroundColor: theme.color.inkDeep, borderColor: theme.color.inkDeep },
+  langCardOn: { backgroundColor: theme.color.selected, borderColor: theme.color.selected },
   langChip: {
     width: 30,
     height: 30,
@@ -87,4 +87,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   langChipTextOn: { color: theme.color.accentBright },
-})
+}))

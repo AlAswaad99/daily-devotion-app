@@ -19,7 +19,7 @@ import { lineHeightFor } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
 import { useNavVisibility } from '../../src/lib/nav-visibility'
 import { useProfile } from '../../src/lib/profile'
-import { fonts, theme } from '../../src/lib/theme'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
 
 /**
  * Focus — a bounded, intentional prayer session.
@@ -380,7 +380,7 @@ export default function Focus() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.inkDarkest },
   /* Grows to fill the screen so the timer can take the middle, as the design has it. */
   page: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 24 },
@@ -482,4 +482,4 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardBody: { fontSize: 14, color: theme.color.onInkSecondary },
-})
+}))
