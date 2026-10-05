@@ -6,6 +6,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "build:apk": "pnpm --filter @abide/mobile build:apk",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",

@@ -7,6 +7,7 @@
     "postinstall": "node scripts/fix-expo-router-local-copy.js",
     "start": "expo start",
     "android": "expo run:android",
+    "build:apk": "node scripts/build-apk.mjs",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "build:web": "expo export --platform web --output-dir dist",
