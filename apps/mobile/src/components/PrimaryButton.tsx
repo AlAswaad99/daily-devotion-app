@@ -5,6 +5,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
+import { useMetrics } from '../lib/responsive'
 import { fonts, theme, themedStyles } from '../lib/theme'
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
@@ -46,6 +47,8 @@ export function PrimaryButton({
   const held = useSharedValue(0)
   const reduced = useReducedMotion()
   const f = fonts(language)
+  /* The same 52 as the design on an ordinary phone, a little less on a short one — never under 44, the least a thumb needs. */
+  const height = Math.max(44, useMetrics().s(theme.layout.ctaHeight))
   const live = enabled && !busy
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export function PrimaryButton({
       }}
       style={[
         styles.button,
+        { height },
         enabled ? styles.shadowBase : styles.off,
         animated,
         style,

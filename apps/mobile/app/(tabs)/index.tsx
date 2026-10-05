@@ -34,6 +34,7 @@ import { getPreferences } from '../../src/lib/notifications'
 import { useProfile } from '../../src/lib/profile'
 import { useSession } from '../../src/lib/session'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { todayLayout, useMetrics } from '../../src/lib/responsive'
 import {
   greetingFor,
   hasBegunToday,
@@ -82,6 +83,10 @@ export default function Today() {
   const [complete, setComplete] = useState(false)
   const [begun, setBegun] = useState(false)
   const [disclaimerOpen, setDisclaimerOpen] = useState(false)
+  const metrics = useMetrics()
+  /* Measured, not assumed: how tall the greeting and the card stack really are decides how much room the mascot has. */
+  const [greetingHeight, setGreetingHeight] = useState(84)
+  const [cardStackHeight, setCardStackHeight] = useState(165)
   const [remindersOn, setRemindersOn] = useState(true)
   const [loading, setLoading] = useState(true)
 
@@ -215,6 +220,15 @@ export default function Today() {
           ? { kicker: t('comingSoon'), body: t('comingSoonBody'), retry: true }
           : null
 
+  const layout = todayLayout({
+    height: metrics.height,
+    insetTop: insets.top,
+    insetBottom: insets.bottom,
+    greetingHeight,
+    cardStackHeight,
+    compact: metrics.compact,
+  })
+
   return (
     <View style={styles.screen}>
       <DayScene part={part} />
@@ -246,7 +260,11 @@ export default function Today() {
         <Icon name="gear" size={17} colour="#dfe9c4" />
       </Pressable>
 
-      <View style={[styles.greeting, { top: insets.top + 93 }]} pointerEvents="none">
+      <View
+        style={[styles.greeting, { top: layout.greetingTop }]}
+        pointerEvents="none"
+        onLayout={(e) => setGreetingHeight(e.nativeEvent.layout.height)}
+      >
         <Kicker
           language={language}
           size={13}
@@ -270,22 +288,25 @@ export default function Today() {
             {toEthiopic(today).year}
           </Text>
         )}
-        <Text
-          style={[
-            styles.motivation,
-            { fontFamily: f.italic, color: hero, lineHeight: lineHeightFor(language, 14.5) },
-          ]}
-        >
-          {motivationFor(language, seed)}
-        </Text>
+        {/* A short phone has no room for the second line of greeting; the card matters more. */}
+        {!metrics.compact && (
+          <Text
+            style={[
+              styles.motivation,
+              { fontFamily: f.italic, color: hero, lineHeight: lineHeightFor(language, 14.5) },
+            ]}
+          >
+            {motivationFor(language, seed)}
+          </Text>
+        )}
       </View>
 
       <View
-        style={[styles.mascotZone, { top: insets.top + 148, bottom: insets.bottom + 262 }]}
+        style={[styles.mascotZone, { top: layout.zoneTop, bottom: layout.zoneBottom }]}
         pointerEvents="box-none"
       >
         <Mascot
-          size={150}
+          size={layout.mascotSize}
           playful
           lantern={arrived}
           mood={
@@ -300,14 +321,17 @@ export default function Today() {
         />
       </View>
 
-      <View style={[styles.cardSlot, { bottom: insets.bottom + 118 }]}>
+      <View
+        style={[styles.cardSlot, { bottom: layout.cardBottom }]}
+        onLayout={(e) => setCardStackHeight(e.nativeEvent.layout.height)}
+      >
         {day && !notice && (
           <RiseFade duration={500}>
             <Pressable accessibilityRole="button" onPress={open}>
-              <InkCard style={styles.card}>
+              <InkCard style={[styles.card, metrics.compact && styles.cardCompact]}>
                 <View style={styles.cardHead}>
-                  <View style={styles.cardIcon}>
-                    <Icon name="devotionLeaf" size={24} colour={theme.color.accentBright} />
+                  <View style={[styles.cardIcon, metrics.compact && styles.cardIconCompact]}>
+                    <Icon name="devotionLeaf" size={metrics.compact ? 20 : 24} colour={theme.color.accentBright} />
                   </View>
                   <View style={styles.cardText}>
                     <Kicker language={language} size={9} colour={theme.color.onInkDim}>
@@ -315,7 +339,7 @@ export default function Today() {
                     </Kicker>
                     <Subtitle
                       language={language}
-                      size={22}
+                      size={metrics.compact ? 18 : 22}
                       colour={theme.color.onInkBright}
                       numberOfLines={2}
                       style={styles.cardTitle}
@@ -347,7 +371,7 @@ export default function Today() {
                   </View>
                 </View>
 
-                <View style={styles.cardCta}>
+                <View style={[styles.cardCta, metrics.compact && styles.cardCtaCompact]}>
                   <LinearGradient
                     colors={theme.gradient.cta as unknown as [string, string, string]}
                     locations={theme.gradient.ctaStops as unknown as [number, number, number]}
@@ -489,6 +513,7 @@ const styles = themedStyles(() => StyleSheet.create({
 
   cardSlot: { position: 'absolute', left: 18, right: 18, gap: 9, zIndex: 4 },
   card: { padding: 15, paddingLeft: 17, gap: 11 },
+  cardCompact: { padding: 12, paddingLeft: 14, gap: 9 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   cardIcon: {
     width: 46,
@@ -498,6 +523,7 @@ const styles = themedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cardIconCompact: { width: 38, height: 38 },
   cardText: { flex: 1, minWidth: 0 },
   cardTitle: { marginTop: 3 },
   cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 },
@@ -512,6 +538,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
   },
+  cardCtaCompact: { height: 40 },
   cardCtaText: { fontSize: 14.5, letterSpacing: 0.4, color: theme.color.inkDeep },
   cardCtaArrow: { fontSize: 16, color: theme.color.inkDeep },
 

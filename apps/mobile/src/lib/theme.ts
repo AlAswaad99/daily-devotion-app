@@ -232,7 +232,7 @@ export const theme = {
    */
   sky: {
     morning: { colors: ['#FFE9B0', '#FFBF7C', '#FF9C72'], locations: [0, 0.55, 1] },
-    afternoon: { colors: ['#A8DBFF', '#6FB7F2', '#3F95E0'], locations: [0, 0.55, 1] },
+    afternoon: { colors: ['#CFE6F5', '#A9CDE9', '#84B2DA'], locations: [0, 0.55, 1] },
     evening: {
       colors: ['#FFCB73', '#FB8C6A', '#B5689A', '#6E54A0'],
       locations: [0, 0.38, 0.72, 1],

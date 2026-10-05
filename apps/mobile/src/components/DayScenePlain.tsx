@@ -70,7 +70,7 @@ const SCENE: Record<
 
 const GROUND: Record<PartOfDay, { colours: string[]; stops: number[] }> = {
   morning: { colours: ['#FFE9B0', '#FFBF7C', '#FF9C72'], stops: [0, 0.55, 1] },
-  afternoon: { colours: ['#A8DBFF', '#6FB7F2', '#3F95E0'], stops: [0, 0.55, 1] },
+  afternoon: { colours: ['#CFE6F5', '#A9CDE9', '#84B2DA'], stops: [0, 0.55, 1] },
   evening: { colours: ['#FFCB73', '#FB8C6A', '#B5689A', '#6E54A0'], stops: [0, 0.38, 0.72, 1] },
   night: { colours: ['#3A3E86', '#23254F', '#101230'], stops: [0, 0.5, 1] },
 }

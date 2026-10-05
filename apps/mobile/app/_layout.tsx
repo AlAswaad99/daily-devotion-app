@@ -15,6 +15,10 @@ import { InkBackdrop } from '../src/components/Backdrop'
 import { theme, themedStyles } from '../src/lib/theme'
 import { auditEnabled, loadAudit, useAudit } from '../src/lib/audit'
 import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
+import { capFontScale } from '../src/lib/responsive'
+
+/* People may enlarge text in their phone's settings, but only so far: see capFontScale. */
+capFontScale(1.3)
 
 /* Audit mode only (dev): the design frame's safe area, so headers line up with it. */
 const DESIGN_INSETS = { top: 44, bottom: 0, left: 0, right: 0 }

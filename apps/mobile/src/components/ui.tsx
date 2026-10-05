@@ -11,6 +11,7 @@ import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
 import { lineHeightFor } from '../lib/i18n'
 import { fonts, theme, themedStyles } from '../lib/theme'
+import { useMetrics } from '../lib/responsive'
 
 /**
  * The type and surface primitives every v3 screen is built from.
@@ -51,15 +52,16 @@ export function Kicker({
   tracking = theme.tracking.kicker,
   colour = theme.color.kicker,
 }: TextProps & { size?: number; tracking?: number; colour?: string }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       style={[
         {
           ...exact,
           fontFamily: fonts(language).labelStrong,
-          fontSize: size,
+          fontSize: px,
           /* Ethiopic needs the extra room its ascenders and descenders actually use. */
-          lineHeight: Math.round(size * (language === 'am' ? 1.45 : 1.2)),
+          lineHeight: Math.round(px * (language === 'am' ? 1.45 : 1.2)),
           letterSpacing: tracking,
           color: colour,
         },
@@ -81,6 +83,7 @@ export function Title({
   numberOfLines,
   accessibilityRole,
 }: TextProps & { size?: number; colour?: string }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       accessibilityRole={accessibilityRole}
@@ -89,8 +92,8 @@ export function Title({
         {
           ...exact,
           fontFamily: fonts(language).title,
-          fontSize: size,
-          lineHeight: Math.round(size * 1.06),
+          fontSize: px,
+          lineHeight: Math.round(px * 1.06),
           color: colour,
         },
         style,
@@ -110,6 +113,7 @@ export function Subtitle({
   colour = theme.color.ink,
   numberOfLines,
 }: TextProps & { size?: number; colour?: string }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       numberOfLines={numberOfLines}
@@ -117,8 +121,8 @@ export function Subtitle({
         {
           ...exact,
           fontFamily: fonts(language).subtitle,
-          fontSize: size,
-          lineHeight: Math.round(size * 1.12),
+          fontSize: px,
+          lineHeight: Math.round(px * 1.12),
           color: colour,
         },
         style,
@@ -139,6 +143,7 @@ export function Body({
   italic = false,
   numberOfLines,
 }: TextProps & { size?: number; colour?: string; italic?: boolean }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       numberOfLines={numberOfLines}
@@ -146,8 +151,8 @@ export function Body({
         {
           ...exact,
           fontFamily: italic ? fonts(language).italic : fonts(language).body,
-          fontSize: size,
-          lineHeight: lineHeightFor(language, size),
+          fontSize: px,
+          lineHeight: lineHeightFor(language, px),
           color: colour,
         },
         style,
@@ -168,6 +173,7 @@ export function UiText({
   strong = false,
   numberOfLines,
 }: TextProps & { size?: number; colour?: string; strong?: boolean }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       numberOfLines={numberOfLines}
@@ -175,8 +181,8 @@ export function UiText({
         {
           ...exact,
           fontFamily: strong ? fonts(language).label : fonts(language).uiMedium,
-          fontSize: size,
-          lineHeight: Math.round(size * (language === 'am' ? 1.45 : 1.2)),
+          fontSize: px,
+          lineHeight: Math.round(px * (language === 'am' ? 1.45 : 1.2)),
           color: colour,
         },
         style,
@@ -195,14 +201,15 @@ export function Numeral({
   size = 30,
   colour = theme.color.onInk,
 }: TextProps & { size?: number; colour?: string }) {
+  const px = useMetrics().fs(size)
   return (
     <Text
       style={[
         {
           ...exact,
           fontFamily: fonts(language).numeric,
-          fontSize: size,
-          lineHeight: Math.round(size * 1.12),
+          fontSize: px,
+          lineHeight: Math.round(px * 1.12),
           color: colour,
         },
         style,

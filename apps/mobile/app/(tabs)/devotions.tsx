@@ -14,7 +14,7 @@ import { PaperBackdrop } from '../../src/components/Backdrop'
 import { Icon } from '../../src/components/Icon'
 import { DayRow } from '../../src/components/DayRow'
 import {
-  Chip, ChipRow, Kicker, PaperCard, ProgressBar, RiseFade, Subtitle, Title, UiText,
+  Kicker, PaperCard, ProgressBar, RiseFade, Subtitle, Title, UiText,
 } from '../../src/components/ui'
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
 import { FilterButton, FilterSheet, activeFilterCount, type FilterGroup } from '../../src/components/FilterSheet'
