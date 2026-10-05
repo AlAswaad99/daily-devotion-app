@@ -25,8 +25,14 @@ interface OptOut {
   members: number
 }
 
-/** Ordered as the ladder is experienced, not alphabetically. */
-const LADDER: Array<{ kind: string; when: string }> = [
+/**
+ * Ordered as the ladder is experienced, not alphabetically.
+ *
+ * `phone` rungs are scheduled by the app on the member's own phone; the wording and the
+ * on/off switch here still apply, because the app fetches both. `server` rungs are the two
+ * only the server can know: a new round, and anything an admin sends.
+ */
+const LADDER: Array<{ kind: string; when: string; where?: 'server' }> = [
   { kind: 'daily_reminder', when: 'At the time each member chose, if today is unread' },
   { kind: 'streak_at_risk', when: '21:00, streak of 3 or more, today still unread' },
   { kind: 'streak_lost', when: 'The morning after a streak breaks' },
@@ -36,8 +42,8 @@ const LADDER: Array<{ kind: string; when: string }> = [
   { kind: 'comeback_d14', when: 'Fourteen days without reading' },
   { kind: 'milestone', when: 'A streak reaches 7, 14, 30, 50 or 100' },
   { kind: 'book_complete', when: 'The final day of a book is completed' },
-  { kind: 'round_start', when: 'A new round begins' },
-  { kind: 'broadcast', when: 'Sent by an admin — exempt from the daily cap' },
+  { kind: 'round_start', when: 'A new round begins', where: 'server' },
+  { kind: 'broadcast', when: 'Sent by an admin — exempt from the daily cap', where: 'server' },
 ]
 
 async function fetchNotifications() {
@@ -111,7 +117,9 @@ function NotificationsInner() {
           <p className="page-sub">
             The ladder, ordered as a member experiences it rather than alphabetically.
             Every rung is admin-configurable and member-disableable, and the copy is
-            content rather than code.
+            content rather than code. Most rungs are scheduled on the member's own phone,
+            so they arrive without a signal; only a new round and your broadcasts are
+            sent from here.
           </p>
         </div>
       </div>
@@ -192,6 +200,9 @@ function NotificationsInner() {
                   <td>
                     <div className="mono t-strong" style={{ fontSize: 12 }}>
                       {rung.kind}
+                      <span className="faint" style={{ marginLeft: 8, fontSize: 10.5, fontWeight: 400 }}>
+                        {rung.where === 'server' ? 'sent from here' : 'on the phone'}
+                      </span>
                     </div>
                     <div className="faint" style={{ fontSize: 11 }}>
                       {rung.when}

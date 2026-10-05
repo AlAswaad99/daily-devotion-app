@@ -12,6 +12,7 @@ import { localStreak, ministryToday } from '../data/repository'
 import { pendingCount } from '../sync/outbox'
 import { syncNow } from '../sync/sync'
 import { registerForPushNotifications } from './notifications'
+import { clearLocalLadder, onLadderRefreshRequested, rescheduleLocalLadder } from './local-notifications'
 import { useAudit } from './audit'
 
 export interface ProfileRow {
@@ -53,6 +54,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [today, setToday] = useState<string | null>(null)
   const [queued, setQueued] = useState(0)
   const [loading, setLoading] = useState(true)
+  /** Bumped whenever the ladder should be re-planned: after every refresh, and when a switch changes. */
+  const [planVersion, setPlanVersion] = useState(0)
   const audit = useAudit()
 
   /** Recompute everything the UI shows from local rows only. */
@@ -110,6 +113,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     if (current) setStreak(await localStreak(current.joined_on))
     setQueued(await pendingCount())
     setLoading(false)
+    setPlanVersion((v) => v + 1)
   }, [session])
 
   const sync = useCallback(async (options: { force?: boolean; full?: boolean } = {}) => {
@@ -141,6 +145,24 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     // re-registering several times a minute.
   }, [profile?.id])
 
+  /*
+   * The notification ladder lives on the phone, and it is re-planned from scratch whenever
+   * what it reads may have changed: after every refresh (opening the app, a sync, finishing
+   * a devotion), when the reminder time or the language is edited, and when a switch is
+   * flipped. That re-plan is what cancels tonight's nudge once today has been read — the
+   * new plan simply no longer contains it. Debounced, because a refresh often arrives in a
+   * burst, and serialised inside the scheduler.
+   */
+  useEffect(() => {
+    if (!profile?.id || !today) return
+    const timer = setTimeout(() => void rescheduleLocalLadder(profile), 700)
+    return () => clearTimeout(timer)
+    // `profile` is a fresh object on every sync; the fields that change the plan are listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id, profile?.reminder_at, profile?.ui_language, profile?.joined_on, today, planVersion])
+
+  useEffect(() => onLadderRefreshRequested(() => setPlanVersion((v) => v + 1)), [])
+
   // Content refreshes on foreground, which is also when a phone that has been in a
   // pocket all day rediscovers the network.
   useEffect(() => {
@@ -161,6 +183,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     if (previousUser.current !== null && previousUser.current !== current) {
       log.info('profile', 'user changed; clearing local data')
       void clearLocalData()
+      void clearLocalLadder()
     }
     previousUser.current = current
   }, [session, sessionLoading])

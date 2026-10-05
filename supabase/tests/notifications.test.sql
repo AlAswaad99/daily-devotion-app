@@ -6,7 +6,7 @@
 -- provoked by arranging the state that should trigger it, then planning that day.
 
 begin;
-select plan(19);
+select plan(22);
 
 set local role postgres;
 
@@ -201,6 +201,47 @@ select alike(
   (select title_en from notifications
     where user_id = 'a0000000-0000-4000-8000-00000000000b' and kind = 'milestone'),
   '%7%', 'with the number filled into the copy');
+
+-- ------------------------------------------------ a phone that plans for itself
+-- A device registered with local_ladder = true means the app schedules the ladder on the
+-- phone, so the server stops planning those rungs for that member — and only for them.
+insert into devices (user_id, fcm_token, platform, local_ladder)
+  values ('a0000000-0000-4000-8000-00000000000b', 'token-local-b', 'android', true);
+
+delete from notifications where user_id in ('a0000000-0000-4000-8000-00000000000a',
+                                            'a0000000-0000-4000-8000-00000000000b');
+select plan_notifications(ministry_today());
+
+select is(
+  (select count(*) from notifications
+    where user_id = 'a0000000-0000-4000-8000-00000000000b'
+      and kind = any (notification_local_kinds()))::int,
+  0, 'a member whose phone plans its own ladder gets none of its rungs from the server');
+
+select ok(
+  (select count(*) from notifications
+    where user_id = 'a0000000-0000-4000-8000-00000000000a'
+      and kind = any (notification_local_kinds())) > 0,
+  'while a member on an older app still does');
+
+-- Rows planned before the phone updated are withdrawn rather than sent twice.
+delete from devices where fcm_token = 'token-local-b';
+delete from notifications where user_id = 'a0000000-0000-4000-8000-00000000000b';
+select plan_notifications(ministry_today());
+insert into devices (user_id, fcm_token, platform, local_ladder)
+  values ('a0000000-0000-4000-8000-00000000000b', 'token-local-b2', 'android', true);
+select plan_notifications(ministry_today());
+
+select is(
+  (select count(*) from notifications
+    where user_id = 'a0000000-0000-4000-8000-00000000000b'
+      and ministry_date = ministry_today()
+      and suppressed_by is null
+      and sent_at is null
+      and kind = any (notification_local_kinds()))::int,
+  0, 'and rows planned before the phone updated are withdrawn, not sent as well');
+
+delete from devices where fcm_token = 'token-local-b2';
 
 -- --------------------------------------------------------------- a whole month
 -- Replay every day of the round. Nothing may exceed the cap on any day.

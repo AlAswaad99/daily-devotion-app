@@ -1,3 +1,65 @@
+# Notifications
+
+## Where the ladder runs
+
+Most of the ladder is scheduled **on the phone**, not sent from the server. A reminder that
+has to come over the network fails exactly when it matters — no signal, a server that is
+down, a push the battery manager holds back — and a notification a phone schedules for
+itself arrives regardless.
+
+| Runs on the phone | Sent from the server |
+|---|---|
+| `daily_reminder`, `streak_at_risk`, `streak_lost`, `repair_available`, `comeback_d3`, `comeback_d7`, `comeback_d14`, `milestone`, `book_complete` | `round_start`, and every `broadcast` |
+
+The two that stay are the two only the server can know: a round starting is ministry-wide
+state, and a broadcast is an admin's decision. Broadcasts, scheduled sends and the delivery
+status described below are all unchanged.
+
+### How the phone does it
+
+`apps/mobile/src/lib/local-ladder.ts` is `plan_notifications` rewritten as a pure function:
+the same rungs, times (the member's chosen time for reminders and comebacks, 19:00 repair, 20:00
+milestone, 20:30 book complete, 21:00 at-risk), priorities and two-per-day cap. It plans the
+next 14 days from what the app already holds — scheduled days (future ones sync as locked
+rows), completions, the streak, and the member's reminder time — and
+`local-notifications.ts` hands the plan to the operating system.
+
+The plan is **recomputed from scratch** whenever its inputs might have changed: opening the
+app, a sync, finishing a devotion, editing the reminder time or language, flipping a switch.
+That is how reading cancels tonight's nudge — there is no cancel event, only a new plan
+that no longer contains it. The plan assumes the member does nothing further, which is the
+case the notifications exist for.
+
+- **Wording and switches** come from the ministry's `notification_templates` and the
+  member's `notification_prefs`, fetched when the network allows (at most hourly) and
+  cached; a phone that has never been online uses the built-in defaults in
+  `notification-copy.ts`. The admin's edits and on/off switches therefore still apply —
+  with a delay of up to an hour.
+- **Times** are Addis Ababa times whatever the phone's zone says, as they always were.
+- **Permission** is never asked for here. Without it nothing is scheduled.
+- **Milestone and book-complete** exist only for today: they celebrate a day that has just
+  been read, and are skipped if their evening time has already passed (the member is
+  looking at the celebration in the app).
+- **The cap** is applied on the phone to the phone's own rungs. A `round_start` push from
+  the server is not counted against it, so on the rare morning a round starts, a member can
+  receive three.
+
+### The hand-over
+
+A phone says it schedules its own ladder by registering its device with
+`local_ladder = true` (migration `20261005000100_notifications_on_device.sql`).
+`plan_notifications` then skips the nine local kinds for any member who has such a device —
+and withdraws (`suppressed_by = 'on_device'`) anything it had already planned for them —
+and carries on as before for everyone else. So members on an older app keep their pushes
+until they update, and nobody gets both. When every phone has moved, the server-side
+rungs can be deleted outright.
+
+The app tries the registration with the flag first and retries without it if the database
+refuses (a database that has not had the migration has no such column), so deploying the
+app before the migration cannot lose a device token.
+
+---
+
 # Notifications: setting up delivery
 
 Everything up to *"here is the exact message for this person"* is built and tested

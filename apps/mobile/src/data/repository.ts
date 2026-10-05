@@ -165,6 +165,33 @@ export async function getScheduledDays(): Promise<Array<{ id: string; date: IsoD
 }
 
 /**
+ * Every scheduled day with the two facts the notification ladder needs beyond a date: which
+ * book it belongs to and where it sits in it, so "the last day of a book" can be told.
+ * Future days are here too — they sync as locked rows — which is what lets the ladder plan
+ * a week of reminders without asking anyone.
+ */
+export async function getLadderDays(): Promise<
+  Array<{ id: string; date: IsoDate; bookId: string; dayNumber: number }>
+> {
+  const db = await getDatabase()
+  const rows = await db.getAllAsync<{
+    id: string
+    scheduled_date: string
+    book_id: string
+    day_number: number
+  }>(
+    `select id, scheduled_date, book_id, day_number from devotion_days
+     where scheduled_date is not null order by scheduled_date`,
+  )
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.scheduled_date as IsoDate,
+    bookId: r.book_id,
+    dayNumber: r.day_number,
+  }))
+}
+
+/**
  * The streak, computed locally from local rows. This is the same
  * `computeStreak` the parity test holds against the server's version, so the
  * offline answer and the eventual server answer cannot disagree.

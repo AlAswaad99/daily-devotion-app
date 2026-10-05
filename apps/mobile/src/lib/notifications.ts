@@ -3,14 +3,17 @@ import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
 import { supabase } from './supabase'
 import { log } from './log'
+import { requestLadderRefresh } from './local-notifications'
 
 /**
  * Device registration and per-member preferences.
  *
- * The ladder itself is decided on the server — see `plan_notifications` — so the
- * app's job here is small: ask permission once, hand over a token, and let someone
- * turn individual kinds off. What arrives, and how often, is not the client's
- * decision, which is why the two-per-day cap cannot be circumvented by a stale app.
+ * The ladder is scheduled on the phone — see `local-ladder.ts` and
+ * `local-notifications.ts` — and the server sends only broadcasts and the start of a
+ * round. This file is what is left of the old arrangement: ask permission once, hand the
+ * server a token (and say that this phone plans its own ladder), and let someone turn
+ * individual kinds off. A switch change asks for a fresh plan, since the plan is what it
+ * changes.
  */
 
 /**
@@ -107,15 +110,25 @@ export async function registerForPushNotifications(): Promise<string | null> {
       return null
     }
 
-    const { error } = await supabase.from('devices').upsert(
-      {
-        user_id: userId,
-        fcm_token: value,
-        platform: Platform.OS === 'ios' ? 'ios' : 'android',
-        last_seen: new Date().toISOString(),
-      },
-      { onConflict: 'fcm_token' },
-    )
+    const row = {
+      user_id: userId,
+      fcm_token: value,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      last_seen: new Date().toISOString(),
+    }
+
+    /*
+     * `local_ladder` tells the server this phone schedules its own reminders, so it stops
+     * planning those for it. A database that has not had the migration yet has no such
+     * column and refuses the row — which would lose the token and, with it, broadcasts. So
+     * the flag is tried first and dropped on refusal; registering the device matters more.
+     */
+    let { error } = await supabase
+      .from('devices')
+      .upsert({ ...row, local_ladder: true }, { onConflict: 'fcm_token' })
+    if (error) {
+      ;({ error } = await supabase.from('devices').upsert(row, { onConflict: 'fcm_token' }))
+    }
 
     log.result('notifications', 'register device', {
       error,
@@ -154,6 +167,7 @@ export async function setPreference(kind: NotificationKind, enabled: boolean): P
     .upsert({ user_id: userId, kind, enabled }, { onConflict: 'user_id,kind' })
 
   log.info('notifications', `preference ${kind} -> ${enabled ? 'on' : 'off'}`)
+  await requestLadderRefresh()
 }
 
 /**
@@ -177,4 +191,5 @@ export async function setAllPreferences(enabled: boolean): Promise<void> {
   )
 
   log.info('notifications', `all member-facing preferences -> ${enabled ? 'on' : 'off'}`)
+  await requestLadderRefresh()
 }
