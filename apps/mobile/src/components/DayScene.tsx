@@ -1,12 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import type { PartOfDay } from '@abide/domain'
+import { DayScene as DayScenePlain } from './DayScenePlain'
 
 /**
  * The sky behind Today, and inside each devotion-time card — a Rive state machine
- * (`assets/rive/animations.riv`, artboard "DayScene", shared with `Flame`).
+ * (`assets/rive/dayscene.riv`, artboard "DayScene").
  *
  * A port of `DayScene.dc.html`: one 200×250 canvas, four ground gradients, a sun and a
  * moon that travel between parts of day, clouds, stars, a horizon wash and two birds.
@@ -20,6 +21,10 @@ import type { PartOfDay } from '@abide/domain'
  * This replaces `Sky`, which faked a wash with sixteen stepped translucent bands and
  * explained that a gradient library was a poor trade for one soft fade. That was true
  * of a wash and is not true of a scene: there is a sun in it.
+ *
+ * If the bundled `.riv` has no "DayScene" artboard — an export from before it was drawn —
+ * Rive reports it through `onError` and the vector build in `DayScenePlain` takes over,
+ * so the sky is never blank. Re-export the file from the editor to switch back.
  *
  * `animate` is off inside the time cards. Four skies breathing at once behind a form is
  * noise, and the cards are 104px tall — the drift would be invisible anyway.
@@ -35,6 +40,7 @@ export function DayScene({
 }) {
   const reduced = useReducedMotion()
   const [setRiveRef, riveRef] = useRive()
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!riveRef) return
@@ -42,15 +48,18 @@ export function DayScene({
     riveRef.setBoolean('animate', animate && !reduced)
   }, [riveRef, part, animate, reduced])
 
+  if (failed) return <DayScenePlain part={part} animate={animate} style={style} />
+
   return (
     <View style={[styles.wrap, style]} pointerEvents="none">
       <Rive
         ref={setRiveRef}
-        source={require('../../assets/rive/animations.riv')}
+        source={require('../../assets/rive/dayscene.riv')}
         artboardName="DayScene"
         stateMachineName="State Machine 1"
         dataBinding={AutoBind(true)}
         fit={Fit.Cover}
+        onError={() => setFailed(true)}
         style={styles.rive}
       />
     </View>

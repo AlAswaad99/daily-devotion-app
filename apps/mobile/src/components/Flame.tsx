@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import type { StreakState } from '../lib/v3-logic'
+import { Flame as FlamePlain } from './FlamePlain'
 
 /**
  * The streak flame — a Rive state machine (`assets/rive/flame.riv`, artboard "Flame").
@@ -15,6 +16,9 @@ import type { StreakState } from '../lib/v3-logic'
  * loops on an additive layer each), and `smoke` (bool, drives the three staggered
  * rising smoke puffs). `flick`/`smoke` are computed here rather than from `state`
  * directly so `useReducedMotion()` can hold them static without touching the .riv.
+ *
+ * If the bundled `.riv` has no "Flame" artboard, Rive reports it through `onError` and the
+ * vector build in `FlamePlain` takes over, so the flame is never blank.
  */
 
 const FLICKER_SMOKE: Record<StreakState, { flick: boolean; smoke: boolean }> = {
@@ -35,6 +39,7 @@ export function Flame({
 }) {
   const reduced = useReducedMotion()
   const [setRiveRef, riveRef] = useRive()
+  const [failed, setFailed] = useState(false)
   const { flick, smoke } = FLICKER_SMOKE[state]
 
   useEffect(() => {
@@ -44,15 +49,18 @@ export function Flame({
     riveRef.setBoolean('smoke', smoke && !reduced)
   }, [riveRef, state, flick, smoke, reduced])
 
+  if (failed) return <FlamePlain state={state} size={size} style={style} />
+
   return (
     <View style={[{ width: size, height: size * 1.05 }, style]} pointerEvents="none">
       <Rive
         ref={setRiveRef}
-        source={require('../../assets/rive/animations.riv')}
+        source={require('../../assets/rive/flame.riv')}
         artboardName="Flame"
         stateMachineName="State Machine 1"
         dataBinding={AutoBind(true)}
         fit={Fit.Contain}
+        onError={() => setFailed(true)}
         style={styles.rive}
       />
     </View>
