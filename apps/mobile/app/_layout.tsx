@@ -185,6 +185,7 @@ function RootLayoutInner() {
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="onboarding" />
           <Stack.Screen name="day/[id]" options={{ presentation: 'card' }} />
+          <Stack.Screen name="finish/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="book/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="streak" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />

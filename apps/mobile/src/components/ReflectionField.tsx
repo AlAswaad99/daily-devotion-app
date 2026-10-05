@@ -29,6 +29,7 @@ export function ReflectionField({
   /** The reader shows the Save button; the summary's four cards would be a wall of them. */
   showSave = false,
   saveLabel,
+  onTextChange,
 }: {
   value: string
   onSave: (text: string) => Promise<void>
@@ -37,6 +38,8 @@ export function ReflectionField({
   placeholder?: string | undefined
   showSave?: boolean
   saveLabel?: string | undefined
+  /** Mirrors every keystroke upward, for a page that submits the text itself. */
+  onTextChange?: ((text: string) => void) | undefined
 }) {
   const { t, language } = useProfile()
   const [text, setText] = useState(value)
@@ -55,6 +58,7 @@ export function ReflectionField({
 
   const change = (next: string) => {
     setText(next)
+    onTextChange?.(next)
     setSaved(false)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {

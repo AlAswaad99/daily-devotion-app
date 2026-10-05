@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View,
+} from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useProfile } from '../../src/lib/profile'
+import {
+  completeDay, getCompletion, getDay, getReflections, saveReflection, type LocalDay,
+} from '../../src/data/repository'
+import { PaperBackdrop } from '../../src/components/Backdrop'
+import { Icon } from '../../src/components/Icon'
+import { PrimaryButton } from '../../src/components/PrimaryButton'
+import { ReflectionField } from '../../src/components/ReflectionField'
+import { BackButton, Body, Kicker, PaperCard, Title } from '../../src/components/ui'
+import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
+import { log } from '../../src/lib/log'
+
+/** The reading page's checkpoint key; the finished day no longer needs it. */
+const progressKey = (dayId: string) => `abide.reading.${dayId}`
+
+/**
+ * Where a devotion ends: a few words about it, then Finish.
+ *
+ * This used to be a box in the middle of the reading page, which made writing feel like
+ * part of reading and finishing feel like an afterthought. Now the reading page ends in one
+ * button, and this is the page it opens — one question, one field, one action.
+ *
+ * Writing is never a condition. The field can stay empty and Finish still completes the
+ * day, exactly as "Done" did. The text autosaves as it is typed, like every other
+ * reflection, and Finish saves whatever is there once more before it records the day, so
+ * nothing typed in the last second is lost.
+ *
+ * The reading page hands over what only it knows — seconds on the page, how far down it
+ * went, and whether the member already said they were finishing early — as route params,
+ * because the completion is recorded here. When the day is already complete this page is
+ * "Edit reflection" and Finish only saves.
+ */
+export default function FinishDevotion() {
+  useScheme()
+  const { id, seconds, depth, early } = useLocalSearchParams<{
+    id: string
+    seconds?: string
+    depth?: string
+    early?: string
+  }>()
+  const { language, t, refresh } = useProfile()
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
+  const f = fonts(language)
+
+  const [day, setDay] = useState<LocalDay | null>(null)
+  const [initial, setInitial] = useState('')
+  const [text, setText] = useState('')
+  const [alreadyDone, setAlreadyDone] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const [row, written, done] = await Promise.all([
+        getDay(id),
+        getReflections(id),
+        getCompletion(id),
+      ])
+      if (cancelled) return
+      const own = written.find((r) => r.question_ordinal === 0)?.body ?? ''
+      setDay(row)
+      setInitial(own)
+      setText(own)
+      setAlreadyDone(done !== null)
+      setLoading(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  const finish = useCallback(async () => {
+    if (!day) return
+    setSaving(true)
+    setError(null)
+    try {
+      // Only write when there is something to write or something to replace, so an empty
+      // page does not queue an empty reflection.
+      if (text.trim() !== initial.trim()) await saveReflection(day.id, 0, text.trim())
+
+      if (!alreadyDone) {
+        await completeDay({
+          id: day.id,
+          scheduledDate: day.scheduled_date,
+          readingSeconds: Number(seconds) || 0,
+          scrollDepth: Number(depth) || 0,
+          confirmedEarly: early === '1',
+        })
+        await AsyncStorage.removeItem(progressKey(day.id))
+        await refresh()
+      }
+      // Both this page and the reading page sit on top of wherever the member came from.
+      router.dismiss(2)
+    } catch (e) {
+      log.error('finish', 'could not finish the devotion', e)
+      setError(e instanceof Error ? e.message : String(e))
+      setSaving(false)
+    }
+  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, router])
+
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <PaperBackdrop />
+        <ActivityIndicator color={theme.color.accent} />
+      </View>
+    )
+  }
+  if (!day) {
+    return (
+      <View style={styles.centered}>
+        <PaperBackdrop />
+        <Text style={styles.error}>{t('noDevotionToday')}</Text>
+      </View>
+    )
+  }
+
+  const topic = language === 'am' ? day.topic_am : day.topic_en
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <PaperBackdrop />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top, paddingBottom: insets.bottom + 40 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <BackButton onPress={() => router.back()} label={t('back')} />
+          <Kicker language={language} style={styles.headerKicker}>
+            {alreadyDone ? t('editReflection').toUpperCase() : t('finishKicker')}
+          </Kicker>
+        </View>
+
+        <View style={styles.body}>
+          <Title language={language} size={38} accessibilityRole="header">
+            {t('finishTitle')}
+          </Title>
+          <Text style={[styles.topic, { fontFamily: f.uiMedium }]} numberOfLines={2}>
+            {topic}
+          </Text>
+          <Body language={language} size={15.5} colour={theme.color.inkSecondary} style={styles.lede}>
+            {t('finishLede')}
+          </Body>
+
+          <PaperCard style={styles.card} lift="none">
+            <View style={styles.promptRow}>
+              <View style={styles.promptIcon}>
+                <Icon name="reflect" size={17} colour={theme.color.accentDeep} />
+              </View>
+              <Body language={language} size={17} colour={theme.color.inkBody} style={styles.prompt}>
+                {t('genericReflectQ')}
+              </Body>
+            </View>
+            <ReflectionField
+              value={initial}
+              onSave={(body) => saveReflection(day.id, 0, body)}
+              onTextChange={setText}
+            />
+          </PaperCard>
+
+          {error !== null && <Text style={styles.error}>{error}</Text>}
+
+          <View style={styles.footer}>
+            <PrimaryButton
+              language={language}
+              label={alreadyDone ? t('updateReflectionBtn') : t('finishDevotion')}
+              arrow={!alreadyDone}
+              glow={false}
+              busy={saving}
+              onPress={() => void finish()}
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  )
+}
+
+const styles = themedStyles(() => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.color.bg },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingBottom: 130 },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 22,
+    paddingBottom: 12,
+  },
+  headerKicker: { flex: 1 },
+
+  body: { paddingHorizontal: 26, paddingTop: 4 },
+  topic: { marginTop: 8, fontSize: 14, color: theme.color.accentDeep },
+  lede: { marginTop: 14 },
+
+  card: { marginTop: 24, paddingVertical: 18, paddingHorizontal: 18, gap: 14 },
+  promptRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  promptIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    backgroundColor: theme.color.tagBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prompt: { flex: 1 },
+
+  footer: { marginTop: 26 },
+  error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
+}))

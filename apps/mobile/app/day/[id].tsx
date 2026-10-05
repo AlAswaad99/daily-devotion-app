@@ -18,9 +18,9 @@ import { PaperBackdrop } from '../../src/components/Backdrop'
 import { Icon } from '../../src/components/Icon'
 import { KeyVerseCard } from '../../src/components/KeyVerseCard'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
-import { ReflectionField } from '../../src/components/ReflectionField'
+import { SectionAside, SectionTitle } from '../../src/components/SectionTitle'
 import { SummaryQuestions } from '../../src/components/SummaryQuestions'
-import { BackButton, Body, Kicker, PaperCard, Title } from '../../src/components/ui'
+import { BackButton, Body, Kicker, Title } from '../../src/components/ui'
 import { WEEKDAYS, lineHeightFor, translate } from '../../src/lib/i18n'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { log } from '../../src/lib/log'
@@ -40,11 +40,10 @@ const progressKey = (dayId: string) => `abide.reading.${dayId}`
 /**
  * A devotion, read.
  *
- * The design's page in order: a header that stays put, the reference, the title, the
- * key verse on ink, a bar into the full chapter, the body, and one question with
- * somewhere to answer it. The app adds what the design has no data for — the prayer the
- * ministry wrote, the cross-references it cited, and the Done control that records the
- * completion — each in the design's own vocabulary rather than in the old one.
+ * A title, the verse range straight under it, then the devotion in four parts that each
+ * open with an icon: the devotion itself, the key verse on glass (with the whole passage
+ * under "Read more"), the prayer, and the cross references. Finishing is its own page —
+ * the reflection — so reading stays reading.
  */
 export default function DevotionDetail() {
   useScheme()
@@ -193,6 +192,60 @@ export default function DevotionDetail() {
     ])
   }, [day, scrollDepth, seconds, submit, t])
 
+  /*
+   * The reflection is its own page now. What the reading page knows — how long it was
+   * open and how far down it went — has to travel with the member, because the completion
+   * is recorded there, not here.
+   */
+  const openFinish = useCallback(
+    (early: boolean) => {
+      if (!day) return
+      router.push({
+        pathname: '/finish/[id]',
+        params: {
+          id: day.id,
+          seconds: String(seconds),
+          depth: String(scrollDepth),
+          early: early ? '1' : '0',
+        },
+      })
+    },
+    [day, router, seconds, scrollDepth],
+  )
+
+  /*
+   * Finish is always tappable. If the completion bar is not met we ask once here — where
+   * "keep reading" has somewhere to go back to — and carry the answer to the next page.
+   */
+  const onFinish = useCallback(() => {
+    if (!day) return
+    const met = meetsCompletionBar({
+      scrollDepth,
+      foregroundSeconds: seconds,
+      expectedSeconds: day.expected_seconds,
+    })
+    if (met) {
+      openFinish(false)
+      return
+    }
+    alert(t('finishedAlready'), t('finishedAlreadyBody', { seconds }), [
+      { text: t('keepReading'), style: 'cancel' },
+      { text: t('markDone'), onPress: () => openFinish(true) },
+    ])
+  }, [day, scrollDepth, seconds, openFinish, t])
+
+  const openBible = useCallback(() => {
+    if (!day?.passage) return
+    router.push({
+      pathname: '/(tabs)/bible',
+      params: {
+        book: String(day.passage.book),
+        chapter: String(day.passage.chapter),
+        fromDay: day.id,
+      },
+    })
+  }, [day, router])
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -273,17 +326,6 @@ export default function DevotionDetail() {
         </View>
 
         <View style={styles.body}>
-          {/*
-            * The summary gets its own header rather than the reader's: no reference
-            * (a summary is not about one passage), no part/duration meta — just the
-            * series name as the title and the design's own lede underneath it.
-            */}
-          {!isSummary && day.passage && (
-            <Text style={[styles.ref, { fontFamily: f.labelStrong }]}>
-              {formatRef(day.passage, language)}
-            </Text>
-          )}
-
           <Title language={language} size={isSummary ? 36 : 40} accessibilityRole="header" style={styles.title}>
             {isSummary
               ? pick(day.book_title_en ?? '', day.book_title_am ?? '')
@@ -300,73 +342,76 @@ export default function DevotionDetail() {
               {t('summaryLede')}
             </Body>
           ) : (
-            <Text style={[styles.meta, { fontFamily: f.uiMedium }]}>
-              {[
-                pick(day.book_title_en ?? '', day.book_title_am ?? ''),
-                translate('partWord', language, { n: day.day_number }),
-                translate('minutesRead', language, {
-                  n: Math.max(1, Math.round(day.expected_seconds / 60)),
-                }),
-                isBackfill ? t('backfilled') : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
+            <>
+              {/*
+                * The verse range, where it can be seen: right under the title, at a size
+                * that reads, with the book icon so it is plainly "what we are reading".
+                * It used to be a small spaced-out line above the title.
+                */}
+              {day.passage && (
+                <View style={styles.rangeRow}>
+                  <Icon name="bible" size={19} colour={theme.color.accentDeep} />
+                  <Text style={[styles.range, { fontFamily: f.labelStrong }]}>
+                    {formatRef(day.passage, language)}
+                  </Text>
+                </View>
+              )}
+              <Text style={[styles.meta, { fontFamily: f.uiMedium }]}>
+                {[
+                  pick(day.book_title_en ?? '', day.book_title_am ?? ''),
+                  translate('partWord', language, { n: day.day_number }),
+                  translate('minutesRead', language, {
+                    n: Math.max(1, Math.round(day.expected_seconds / 60)),
+                  }),
+                  isBackfill ? t('backfilled') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </>
           )}
 
           {day.kind === 'devotion' && (
             <>
-              {/* The devotion's own words come first; the verse that grounds them follows. */}
-              <View style={styles.purpose}>
+              <View style={styles.section}>
+                <SectionTitle icon="devotionLeaf" language={language}>
+                  {t('sectionAbout')}
+                </SectionTitle>
                 <Body language={language} size={17.5} colour={theme.color.inkBody}>
                   {pick(day.purpose_en, day.purpose_am)}
                 </Body>
               </View>
 
-              {keyVerse && (
-                <View style={styles.verseBlock}>
+              {(keyVerse || day.passage) && (
+                <View style={styles.section}>
+                  <SectionTitle
+                    icon="quote"
+                    language={language}
+                    right={
+                      keyVerse ? (
+                        <SectionAside language={language}>{formatRef(keyVerse, language)}</SectionAside>
+                      ) : undefined
+                    }
+                  >
+                    {t('sectionKeyVerse')}
+                  </SectionTitle>
                   <KeyVerseCard
                     reference={keyVerse}
+                    passage={day.passage}
                     language={language}
                     readerLanguage={readerLanguage}
+                    onOpenBible={openBible}
                   />
                 </View>
               )}
 
-              {/* The way into the chapter the devotion is about. */}
-              {day.passage && (
-                <Pressable
-                  accessibilityRole="button"
-                  style={[styles.bibleBar, keyVerse ? styles.bibleBarSeamed : styles.bibleBarAlone]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/(tabs)/bible',
-                      params: {
-                        book: String(day.passage!.book),
-                        chapter: String(day.passage!.chapter),
-                        fromDay: day.id,
-                      },
-                    })
-                  }
-                >
-                  <Icon name="bible" size={15} colour={theme.color.accentBright} />
-                  <Text style={[styles.bibleLabel, { fontFamily: f.label }]}>
-                    {t('readFullChapter')}
-                  </Text>
-                  <View style={styles.bibleArrow}>
-                    <Text style={styles.bibleArrowGlyph}>→</Text>
-                  </View>
-                </Pressable>
-              )}
-
-              <View style={styles.paragraphs}>
-                {pick(day.prayer_en, day.prayer_am).trim().length > 0 && (
-                  <View style={styles.prayer}>
-                    <View style={styles.prayerHead}>
-                      <Kicker language={language} style={styles.prayerKicker}>
-                        {t('prayer')}
-                      </Kicker>
-                      {/* Straight into the timer: the prayer is a thing to sit with, not only read. */}
+              {pick(day.prayer_en, day.prayer_am).trim().length > 0 && (
+                <View style={styles.section}>
+                  <SectionTitle
+                    icon="heart"
+                    language={language}
+                    right={
+                      /* Straight into the timer: the prayer is a thing to sit with, not only read. */
                       <Pressable
                         accessibilityRole="button"
                         style={styles.prayNow}
@@ -377,17 +422,21 @@ export default function DevotionDetail() {
                           {t('prayNow')}
                         </Text>
                       </Pressable>
-                    </View>
-                    <Body language={language} size={17.5} colour={theme.color.inkBody}>
-                      {pick(day.prayer_en, day.prayer_am)}
-                    </Body>
-                  </View>
-                )}
-              </View>
+                    }
+                  >
+                    {t('prayer')}
+                  </SectionTitle>
+                  <Body language={language} size={17.5} colour={theme.color.inkBody}>
+                    {pick(day.prayer_en, day.prayer_am)}
+                  </Body>
+                </View>
+              )}
 
               {day.cross_refs.length > 0 && (
-                <View style={styles.crossRefs}>
-                  <Kicker language={language}>{t('crossReferences')}</Kicker>
+                <View style={styles.section}>
+                  <SectionTitle icon="link" language={language}>
+                    {t('crossReferences')}
+                  </SectionTitle>
                   <View style={styles.refRow}>
                     {day.cross_refs.map((ref, i) => (
                       /*
@@ -420,28 +469,6 @@ export default function DevotionDetail() {
                   </View>
                 </View>
               )}
-
-              <Kicker language={language} style={styles.reflectKicker}>
-                {t('reflectLabel')}
-              </Kicker>
-              <PaperCard style={styles.reflectCard} lift="none">
-                <Body language={language} size={17} colour={theme.color.inkBody}>
-                  {t('genericReflectQ')}
-                </Body>
-                <ReflectionField
-                  showSave
-                  saveLabel={
-                    (reflections[0] ?? '').length > 0
-                      ? t('updateReflectionBtn')
-                      : t('saveReflectionBtn')
-                  }
-                  value={reflections[0] ?? ''}
-                  onSave={(text) => {
-                    setReflections((r) => ({ ...r, 0: text }))
-                    return saveReflection(day.id, 0, text)
-                  }}
-                />
-              </PaperCard>
             </>
           )}
 
@@ -463,25 +490,38 @@ export default function DevotionDetail() {
 
           <View style={styles.footer}>
             {completedMethod ? (
-              <Pressable
-                accessibilityRole="button"
-                /* Only the summary has somewhere to go; elsewhere this stays a label. */
-                disabled={!isSummary}
-                style={styles.doneAlready}
-                onPress={() => router.replace(`/series/${day.book_id}/complete`)}
-              >
-                <Text style={[styles.doneAlreadyText, { fontFamily: f.label }]}>
-                  ✓ {completedMethod === 'repair' ? t('repaired') : t('completed')}
-                </Text>
-              </Pressable>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  /* Only the summary has somewhere to go; elsewhere this stays a label. */
+                  disabled={!isSummary}
+                  style={styles.doneAlready}
+                  onPress={() => router.replace(`/series/${day.book_id}/complete`)}
+                >
+                  <Text style={[styles.doneAlreadyText, { fontFamily: f.label }]}>
+                    ✓ {completedMethod === 'repair' ? t('repaired') : t('completed')}
+                  </Text>
+                </Pressable>
+                {!isSummary && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.editReflection}
+                    onPress={() => openFinish(false)}
+                  >
+                    <Text style={[styles.editReflectionText, { fontFamily: f.label }]}>
+                      {t('editReflection')}
+                    </Text>
+                  </Pressable>
+                )}
+              </>
             ) : (
               <PrimaryButton
                 language={language}
-                label={isSummary ? t('finishSeries') : t('done')}
-                arrow={isSummary}
+                label={isSummary ? t('finishSeries') : t('finishDevotion')}
+                arrow
                 glow={false}
                 busy={saving}
-                onPress={onDone}
+                onPress={isSummary ? onDone : onFinish}
               />
             )}
           </View>
@@ -518,55 +558,24 @@ const styles = themedStyles(() => StyleSheet.create({
   starOn: { color: theme.color.flame },
 
   body: { paddingHorizontal: 26, paddingTop: 4 },
-  ref: {
-    fontSize: 11.5,
-    letterSpacing: 2.5,
-    color: theme.color.accent,
-  },
   title: { marginTop: 7 },
   meta: { marginTop: 8, fontSize: 12, color: theme.color.inkMuted },
   lede: { marginTop: 8 },
 
-  purpose: { marginTop: 22 },
-  verseBlock: { marginTop: 22 },
-  bibleBar: {
+  rangeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    paddingVertical: 14,
-    paddingLeft: 18,
-    paddingRight: 16,
-    backgroundColor: theme.color.inkBar,
-    ...theme.shadow.card,
+    alignSelf: 'flex-start',
+    gap: 9,
+    marginTop: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.color.tagBg,
   },
-  /* Seamed to the verse card above: square at the top, round at the bottom. */
-  bibleBarSeamed: {
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
-  },
-  bibleBarAlone: { borderRadius: 22, marginTop: 22 },
-  bibleLabel: { flex: 1, fontSize: 13.5, color: theme.color.accentOnInk },
-  bibleArrow: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(169,200,106,.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bibleArrowGlyph: { fontSize: 14, lineHeight: 16, color: theme.color.accentBright },
+  range: { fontSize: 17, color: theme.color.accentDeep },
 
-  paragraphs: { marginTop: 26, gap: 14 },
-  prayer: { gap: 6 },
-  prayerHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  prayerKicker: {},
+  section: { marginTop: 30, gap: 14 },
   prayNow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -574,27 +583,18 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: theme.radius.pill,
-    backgroundColor: 'rgba(94,126,51,.13)',
+    backgroundColor: theme.color.tagBg,
   },
   prayNowText: { fontSize: 12, color: theme.color.accentDeep },
 
-  crossRefs: { marginTop: 26, gap: 10 },
   refRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   refChip: {
     paddingVertical: 7,
     paddingHorizontal: 14,
     borderRadius: theme.radius.pillSoft,
-    backgroundColor: 'rgba(94,126,51,.13)',
+    backgroundColor: theme.color.tagBg,
   },
   refChipText: { fontSize: 12, color: theme.color.accentDeep },
-
-  reflectKicker: { marginTop: 30 },
-  reflectCard: {
-    marginTop: 10,
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    gap: 14,
-  },
 
   summary: { marginTop: 22 },
 
@@ -607,5 +607,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
   },
   doneAlreadyText: { fontSize: 14.5, color: theme.color.accentDeep },
+  editReflection: { alignItems: 'center', paddingVertical: 10 },
+  editReflectionText: { fontSize: 13.5, color: theme.color.accentDeep },
   error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
 }))

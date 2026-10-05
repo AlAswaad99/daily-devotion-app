@@ -22,6 +22,10 @@ export type IconName =
   | 'sliders'
   | 'columns'
   | 'compare'
+  | 'quote'
+  | 'heart'
+  | 'link'
+  | 'chevronDown'
   | 'sun'
   | 'moon'
   | 'bookmark'
@@ -161,6 +165,30 @@ export function Icon({
           <Path d="m16 21 4-4-4-4" {...common} />
           <Path d="M20 17H4" {...common} />
         </>
+      )}
+
+      {/* Two opening quotation marks — a verse worth keeping. */}
+      {name === 'quote' && (
+        <>
+          <Path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" {...common} />
+          <Path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z" {...common} />
+        </>
+      )}
+
+      {/* A heart, for prayer: the part of the devotion that is spoken back. */}
+      {name === 'heart' && (
+        <Path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z" {...common} />
+      )}
+
+      {name === 'link' && (
+        <>
+          <Path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" {...common} />
+          <Path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" {...common} />
+        </>
+      )}
+
+      {name === 'chevronDown' && (
+        <Path d="M4.5 9 12 17l7.5-8" {...common} />
       )}
 
       {name === 'sun' && (
