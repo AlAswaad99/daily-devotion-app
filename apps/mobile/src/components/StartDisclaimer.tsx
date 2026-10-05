@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { Icon } from './Icon'
 import { PrimaryButton } from './PrimaryButton'
@@ -27,14 +28,26 @@ export function StartDisclaimer({
   onCancel: () => void
 }) {
   const [dontShow, setDontShow] = useState(false)
+  const insets = useSafeAreaInsets()
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onCancel}
+    >
       <Pressable style={styles.scrim} onPress={onCancel} accessibilityLabel={t('notNow')}>
         {/* Swallows taps so touching the sheet itself does not dismiss it. */}
-        <Pressable style={styles.sheet} onPress={() => {}} accessibilityRole="none">
+        <Pressable
+          style={[styles.sheet, { paddingBottom: 34 + insets.bottom }]}
+          onPress={() => {}}
+          accessibilityRole="none"
+        >
           <View style={styles.grabber} />
 
           <Text style={[styles.title, { fontFamily: f.title }]}>{t('disclaimerTitle')}</Text>

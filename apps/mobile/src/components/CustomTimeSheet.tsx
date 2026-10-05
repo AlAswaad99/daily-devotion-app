@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { PrimaryButton } from './PrimaryButton'
 import { MAX_PRESET, MIN_PRESET } from '../lib/focus-presets'
@@ -29,6 +30,7 @@ export function CustomTimeSheet({
   onClose: () => void
 }) {
   const [value, setValue] = useState(initial)
+  const insets = useSafeAreaInsets()
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
 
@@ -41,9 +43,20 @@ export function CustomTimeSheet({
   const step = (by: number) => setValue((v) => clamp(v + by))
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('cancel')}>
-        <Pressable style={styles.sheet} onPress={() => {}} accessibilityRole="none">
+        <Pressable
+          style={[styles.sheet, { paddingBottom: 34 + insets.bottom }]}
+          onPress={() => {}}
+          accessibilityRole="none"
+        >
           <View style={styles.grabber} />
           <Text style={[styles.title, { fontFamily: f.title }]}>{t('presetTitle')}</Text>
           <Text style={[styles.hint, { fontFamily: f.ui }]}>{t('presetHint')}</Text>

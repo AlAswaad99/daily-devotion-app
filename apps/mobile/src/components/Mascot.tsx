@@ -57,6 +57,15 @@ export function Mascot({
 
   const height = (size * ART_H) / ART_W
 
+  /*
+   * The artboard is 420×580 around a 300×427 character, so a hop, a squish or a lean has room to be
+   * drawn instead of being cropped by the view. The Rive view is therefore larger than the slot the
+   * mascot occupies, and pulled back by the margin on each side — the character lands exactly where
+   * and as large as the slot says.
+   */
+  const riveWidth = (size * 420) / 300
+  const riveHeight = (size * 580) / 300
+
   return (
     /* Hidden from assistive technology for the same reason the vector build is. */
     <View
@@ -64,16 +73,28 @@ export function Mascot({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Rive
-        ref={setRiveRef}
-        source={require('../../assets/rive/mascot.riv')}
-        artboardName="Mascot"
-        stateMachineName="State Machine 1"
-        dataBinding={AutoBind(true)}
-        fit={Fit.Contain}
-        style={styles.fill}
-        onError={() => setFailed(true)}
-      />
+      {/* Larger than the slot, so it must not catch touches meant for what is beside the mascot. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: -(riveWidth - size) / 2,
+          top: -(riveHeight - height) / 2,
+          width: riveWidth,
+          height: riveHeight,
+        }}
+      >
+        <Rive
+          ref={setRiveRef}
+          source={require('../../assets/rive/mascot.riv')}
+          artboardName="Mascot"
+          stateMachineName="State Machine 1"
+          dataBinding={AutoBind(true)}
+          fit={Fit.Contain}
+          style={styles.fill}
+          onError={() => setFailed(true)}
+        />
+      </View>
       {playful && (
         <Pressable
           style={styles.fill}

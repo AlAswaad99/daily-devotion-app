@@ -51,18 +51,31 @@ export function Flame({
 
   if (failed) return <FlamePlain state={state} size={size} style={style} />
 
+  /*
+   * The artboard is twice the flame's size in each direction, with the flame in the middle: the glow
+   * and the smoke have somewhere to be drawn, where a snug artboard clipped them into a box. So the
+   * Rive view is twice the size of the slot and pulled back by half, which leaves the flame exactly
+   * where and as large as it was.
+   */
+  const height = size * 1.05
+
   return (
-    <View style={[{ width: size, height: size * 1.05 }, style]} pointerEvents="none">
-      <Rive
-        ref={setRiveRef}
-        source={require('../../assets/rive/flame.riv')}
-        artboardName="Flame"
-        stateMachineName="State Machine 1"
-        dataBinding={AutoBind(true)}
-        fit={Fit.Contain}
-        onError={() => setFailed(true)}
-        style={styles.rive}
-      />
+    <View style={[{ width: size, height }, style]} pointerEvents="none">
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', left: -size / 2, top: -height / 2, width: size * 2, height: height * 2 }}
+      >
+        <Rive
+          ref={setRiveRef}
+          source={require('../../assets/rive/flame.riv')}
+          artboardName="Flame"
+          stateMachineName="State Machine 1"
+          dataBinding={AutoBind(true)}
+          fit={Fit.Contain}
+          style={styles.rive}
+          onError={() => setFailed(true)}
+        />
+      </View>
     </View>
   )
 }

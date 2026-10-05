@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  useWindowDimensions,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { Icon } from './Icon'
 import { PrimaryButton } from './PrimaryButton'
@@ -96,6 +98,16 @@ export function FilterSheet({
   const [draftTo, setDraftTo] = useState(to)
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
+  const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  /*
+   * Pixel limits, not percentages. A percentage max-height resolves against a parent whose own
+   * height is "as tall as its content", which on a phone came out too small and cut the list of
+   * chips off mid-row. The sheet may use most of the screen; the list takes what the header,
+   * the Apply button and the padding leave.
+   */
+  const sheetMax = Math.round(height * 0.9)
+  const listMax = sheetMax - 190 - insets.bottom
 
   // Every opening starts from what is actually applied.
   useEffect(() => {
@@ -114,10 +126,21 @@ export function FilterSheet({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('cancel')}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.avoid}>
-          <Pressable style={styles.sheet} onPress={() => {}} accessibilityRole="none">
+          <Pressable
+            style={[styles.sheet, { maxHeight: sheetMax, paddingBottom: 30 + insets.bottom }]}
+            onPress={() => {}}
+            accessibilityRole="none"
+          >
             <View style={styles.grabber} />
 
             <View style={styles.head}>
@@ -128,7 +151,7 @@ export function FilterSheet({
             </View>
 
             <ScrollView
-              style={styles.scroll}
+              style={[styles.scroll, { maxHeight: listMax }]}
               contentContainerStyle={styles.groups}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -222,7 +245,6 @@ const styles = themedStyles(() => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(5,8,2,.55)', justifyContent: 'flex-end' },
   avoid: { width: '100%', maxWidth: 768, alignSelf: 'center' },
   sheet: {
-    maxHeight: '86%',
     backgroundColor: theme.color.bg,
     borderTopLeftRadius: theme.radius.sheet,
     borderTopRightRadius: theme.radius.sheet,
