@@ -17,6 +17,7 @@ import {
   Chip, ChipRow, Kicker, PaperCard, ProgressBar, RiseFade, Subtitle, Title, UiText,
 } from '../../src/components/ui'
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
+import { FilterButton, FilterSheet, activeFilterCount, type FilterGroup } from '../../src/components/FilterSheet'
 import { translate } from '../../src/lib/i18n'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
@@ -46,6 +47,7 @@ export default function Devotions() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
 
   const reload = useCallback(async () => {
     const [b, d] = await Promise.all([getBooks(), getLibraryDays()])
@@ -87,6 +89,27 @@ export default function Devotions() {
     )
   }
 
+  /* The status and the date range: what used to be two rows of chips. */
+  const filterGroups: FilterGroup[] = [
+    {
+      key: 'status',
+      label: t('filterStatus'),
+      defaultValue: 'all',
+      value: filter,
+      options: LIBRARY_FILTERS.map((key) => ({
+        value: key,
+        label: t(`filter_${key}` as 'filter_all'),
+      })),
+    },
+    {
+      key: 'range',
+      label: t('filterWhen'),
+      defaultValue: 'rangeAll',
+      value: range,
+      options: RANGES.map((r) => ({ value: r, label: t(r) })),
+    },
+  ]
+
   const header = (
     <View style={styles.header}>
       <Kicker language={language} size={12}>
@@ -101,77 +124,24 @@ export default function Devotions() {
         </UiText>
       </View>
 
-      <View style={styles.search}>
-        <Icon name="search" size={18} colour={theme.color.inkFaint} />
-        <TextInput
-          style={[styles.searchInput, { fontFamily: f.body }]}
-          placeholder={t('librarySearchPlaceholder')}
-          placeholderTextColor={theme.color.inkMuted}
-          value={search}
-          onChangeText={setSearch}
-        />
-        {search.length > 0 && (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setSearch('')}>
-            <Text style={styles.clear}>✕</Text>
-          </Pressable>
-        )}
-      </View>
-
-      <ChipRow>
-        {LIBRARY_FILTERS.map((key) => (
-          <Chip
-            key={key}
-            label={t(`filter_${key}` as 'filter_all')}
-            on={filter === key}
-            language={language}
-            onPress={() => setFilter(key)}
-          />
-        ))}
-      </ChipRow>
-
-      <ChipRow>
-        {RANGES.map((r) => (
-          <Chip
-            key={r}
-            small
-            label={t(r)}
-            on={range === r}
-            language={language}
-            onPress={() => setRange(r)}
-          />
-        ))}
-      </ChipRow>
-
-      {range === 'rangeCustom' && (
-        /*
-         * Two plain fields rather than a date picker.
-         *
-         * The design uses `<input type="date">`, which has no React Native equivalent
-         * without another native dependency. Typed ISO dates work offline, read the same
-         * in both languages, and are what the filter compares anyway.
-         */
-        <View style={styles.dates}>
+      <View style={styles.searchRow}>
+        <View style={styles.search}>
+          <Icon name="search" size={18} colour={theme.color.inkFaint} />
           <TextInput
-            style={[styles.date, { fontFamily: f.body }]}
-            placeholder="YYYY-MM-DD"
+            style={[styles.searchInput, { fontFamily: f.body }]}
+            placeholder={t('librarySearchPlaceholder')}
             placeholderTextColor={theme.color.inkMuted}
-            keyboardType="numbers-and-punctuation"
-            value={from}
-            onChangeText={setFrom}
+            value={search}
+            onChangeText={setSearch}
           />
-          <UiText language={language} size={12} colour={theme.color.inkFaint}>
-            {t('toWord')}
-          </UiText>
-          <TextInput
-            style={[styles.date, { fontFamily: f.body }]}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={theme.color.inkMuted}
-            keyboardType="numbers-and-punctuation"
-            value={to}
-            onChangeText={setTo}
-          />
+          {search.length > 0 && (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setSearch('')}>
+              <Text style={styles.clear}>✕</Text>
+            </Pressable>
+          )}
         </View>
-      )}
+        <FilterButton count={activeFilterCount(filterGroups)} onPress={() => setFilterOpen(true)} language={language} />
+      </View>
 
       {flat && (
         <Kicker
@@ -191,6 +161,23 @@ export default function Devotions() {
   return (
     <View style={styles.screen}>
       <PaperBackdrop />
+
+      <FilterSheet
+        visible={filterOpen}
+        groups={filterGroups}
+        from={from}
+        to={to}
+        customRange={{ groupKey: 'range', value: 'rangeCustom' }}
+        language={language}
+        onClose={() => setFilterOpen(false)}
+        onApply={({ values, from: nextFrom, to: nextTo }) => {
+          setFilter((values.status ?? 'all') as LibraryFilter)
+          setRange((values.range ?? 'rangeAll') as RangeKey)
+          setFrom(nextFrom)
+          setTo(nextTo)
+          setFilterOpen(false)
+        }}
+      />
 
       {flat ? (
         <FlatList
@@ -359,7 +346,9 @@ const styles = themedStyles(() => StyleSheet.create({
   title: { flex: 1 },
   count: { paddingBottom: 8 },
 
+  searchRow: { flexDirection: 'row', gap: 10 },
   search: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -373,18 +362,6 @@ const styles = themedStyles(() => StyleSheet.create({
   searchInput: { flex: 1, fontSize: 15, color: theme.color.inputText, padding: 0 },
   clear: { fontSize: 16, lineHeight: 18, color: theme.color.inkFaint },
 
-  dates: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  date: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: theme.color.line,
-    borderRadius: 12,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
-    fontSize: 13,
-    color: theme.color.inputText,
-    backgroundColor: theme.color.surface,
-  },
   resultCount: { marginTop: 4 },
 
   emptyState: { alignItems: 'center', gap: 10 },

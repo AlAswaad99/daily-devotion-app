@@ -10,7 +10,7 @@ import { PaperBackdrop } from '../../src/components/Backdrop'
 import { listReflections, type ReflectionEntry } from '../../src/data/repository'
 import { useProfile } from '../../src/lib/profile'
 import { lineHeightFor, translate } from '../../src/lib/i18n'
-import { Chip, ChipRow } from '../../src/components/ui'
+import { FilterButton, FilterSheet, activeFilterCount, type FilterGroup } from '../../src/components/FilterSheet'
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
@@ -45,6 +45,7 @@ export default function Reflect() {
   const [to, setTo] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
 
   const reload = useCallback(async () => {
     const rows = await listReflections()
@@ -90,6 +91,31 @@ export default function Reflect() {
     })
   }, [entries, search, series, range, from, to])
 
+  /* The series (when there is more than one) and the date range: what used to be chip rows. */
+  const filterGroups: FilterGroup[] = [
+    ...(seriesChips.length > 1
+      ? [
+          {
+            key: 'series',
+            label: t('filterSeries'),
+            defaultValue: 'all',
+            value: series ?? 'all',
+            options: [
+              { value: 'all', label: t('allSeries') },
+              ...seriesChips.map((s) => ({ value: s.id, label: s.title })),
+            ],
+          },
+        ]
+      : []),
+    {
+      key: 'range',
+      label: t('filterWhen'),
+      defaultValue: 'rangeAll',
+      value: range,
+      options: RANGES.map((r) => ({ value: r, label: t(r) })),
+    },
+  ]
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -102,6 +128,23 @@ export default function Reflect() {
   return (
     <View style={styles.screen}>
       <PaperBackdrop />
+
+      <FilterSheet
+        visible={filterOpen}
+        groups={filterGroups}
+        from={from}
+        to={to}
+        customRange={{ groupKey: 'range', value: 'rangeCustom' }}
+        language={language}
+        onClose={() => setFilterOpen(false)}
+        onApply={({ values, from: nextFrom, to: nextTo }) => {
+          if (values.series !== undefined) setSeries(values.series === 'all' ? null : values.series)
+          setRange((values.range ?? 'rangeAll') as RangeKey)
+          setFrom(nextFrom)
+          setTo(nextTo)
+          setFilterOpen(false)
+        }}
+      />
 
       <FlatList
         data={results}
@@ -131,68 +174,20 @@ export default function Reflect() {
 
             {entries.length > 0 && (
               <>
-                <TextInput
-                  style={[styles.search, { fontFamily: f.body }]}
-                  placeholder={t('searchReflections')}
-                  placeholderTextColor={theme.color.inkMuted}
-                  value={search}
-                  onChangeText={setSearch}
-                />
-
-                {seriesChips.length > 1 && (
-                  <ChipRow>
-                    <Chip
-                      label={t('allSeries')}
-                      on={series === null}
-                      language={language}
-                      onPress={() => setSeries(null)}
-                    />
-                    {seriesChips.map((s) => (
-                      <Chip
-                        key={s.id}
-                        label={s.title}
-                        on={series === s.id}
-                        language={language}
-                        onPress={() => setSeries(s.id)}
-                      />
-                    ))}
-                  </ChipRow>
-                )}
-
-                <ChipRow>
-                  {RANGES.map((key) => (
-                    <Chip
-                      key={key}
-                      small
-                      label={t(key)}
-                      on={range === key}
-                      language={language}
-                      onPress={() => setRange(key)}
-                    />
-                  ))}
-                </ChipRow>
-
-                {range === 'rangeCustom' && (
-                  <View style={styles.dates}>
-                    <TextInput
-                      style={[styles.dateInput, { fontFamily: f.body }]}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={theme.color.inkMuted}
-                      keyboardType="numbers-and-punctuation"
-                      value={from}
-                      onChangeText={setFrom}
-                    />
-                    <Text style={[styles.toWord, { fontFamily: f.label }]}>{t('toWord')}</Text>
-                    <TextInput
-                      style={[styles.dateInput, { fontFamily: f.body }]}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={theme.color.inkMuted}
-                      keyboardType="numbers-and-punctuation"
-                      value={to}
-                      onChangeText={setTo}
-                    />
-                  </View>
-                )}
+                <View style={styles.searchRow}>
+                  <TextInput
+                    style={[styles.search, { fontFamily: f.body }]}
+                    placeholder={t('searchReflections')}
+                    placeholderTextColor={theme.color.inkMuted}
+                    value={search}
+                    onChangeText={setSearch}
+                  />
+                  <FilterButton
+                    count={activeFilterCount(filterGroups)}
+                    onPress={() => setFilterOpen(true)}
+                    language={language}
+                  />
+                </View>
               </>
             )}
           </View>
@@ -258,7 +253,9 @@ const styles = themedStyles(() => StyleSheet.create({
   title: { flex: 1, fontSize: 36, color: theme.color.ink },
   count: { fontSize: 12.5, color: theme.color.inkMuted },
 
+  searchRow: { flexDirection: 'row', gap: 10 },
   search: {
+    flex: 1,
     backgroundColor: theme.color.surface,
     borderRadius: theme.radius.md,
     borderWidth: 1,
@@ -269,20 +266,6 @@ const styles = themedStyles(() => StyleSheet.create({
     color: theme.color.ink,
   },
 
-  /* Negative margin so the row can scroll edge to edge inside a padded list. */
-  dates: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dateInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: theme.color.line,
-    borderRadius: 12,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
-    fontSize: 13,
-    color: theme.color.inputText,
-    backgroundColor: theme.color.surface,
-  },
-  toWord: { fontSize: 12, color: theme.color.inkFaint },
 
   empty: {
     textAlign: 'center',

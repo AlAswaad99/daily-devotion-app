@@ -12,9 +12,12 @@ import Svg, {
 } from 'react-native-svg'
 import * as focus from '../../modules/temuagn-focus'
 import { InkBackdrop } from '../../src/components/Backdrop'
+import { CustomTimeSheet } from '../../src/components/CustomTimeSheet'
 import { Icon } from '../../src/components/Icon'
 import { Kicker } from '../../src/components/ui'
 import { endSession, startSession } from '../../src/data/prayer'
+import { alert } from '../../src/lib/alert'
+import { useCustomPresets } from '../../src/lib/focus-presets'
 import { lineHeightFor } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
 import { useNavVisibility } from '../../src/lib/nav-visibility'
@@ -52,6 +55,8 @@ export default function Focus() {
   const { setHidden } = useNavVisibility()
 
   const [minutes, setMinutes] = useState(15)
+  const customs = useCustomPresets()
+  const [customOpen, setCustomOpen] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [remaining, setRemaining] = useState(0)
   const [interruptions, setInterruptions] = useState(0)
@@ -273,28 +278,57 @@ export default function Focus() {
 
         {!running && (
           <View style={styles.presets}>
-            {PRESETS.map((m) => {
-              const on = m === minutes
-              return (
-                <Pressable
-                  key={m}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  onPress={() => setMinutes(m)}
-                  style={[styles.preset, on && styles.presetOn]}
-                >
-                  <Text
-                    style={[
-                      styles.presetText,
-                      { fontFamily: f.label },
-                      on && styles.presetTextOn,
-                    ]}
+            {/*
+              * The three the design ships, then the ones this member saved, then whatever is
+              * selected if it is a one-off — so a time used once still shows as chosen.
+              */}
+            {[...new Set([...PRESETS, ...customs.values, minutes])]
+              .sort((a, b) => a - b)
+              .map((m) => {
+                const on = m === minutes
+                const saved = customs.values.includes(m) && !PRESETS.includes(m)
+                return (
+                  <Pressable
+                    key={m}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setMinutes(m)}
+                    /* Saved times are removed by holding them, which the confirm below spells out. */
+                    onLongPress={
+                      saved
+                        ? () =>
+                            alert(t('presetRemoveTitle', { n: m }), t('presetRemoveBody'), [
+                              { text: t('cancel'), style: 'cancel' },
+                              {
+                                text: t('presetRemove'),
+                                style: 'destructive',
+                                onPress: () => customs.remove(m),
+                              },
+                            ])
+                        : undefined
+                    }
+                    style={[styles.preset, on && styles.presetOn]}
                   >
-                    {m} {t('minShort')}
-                  </Text>
-                </Pressable>
-              )
-            })}
+                    <Text
+                      style={[
+                        styles.presetText,
+                        { fontFamily: f.label },
+                        on && styles.presetTextOn,
+                      ]}
+                    >
+                      {m} {t('minShort')}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presetCustom')}
+              onPress={() => setCustomOpen(true)}
+              style={[styles.preset, styles.presetAdd]}
+            >
+              <Text style={[styles.presetText, styles.presetAddGlyph, { fontFamily: f.label }]}>+</Text>
+            </Pressable>
           </View>
         )}
 
@@ -376,6 +410,23 @@ export default function Focus() {
           </View>
         )}
       </ScrollView>
+
+      <CustomTimeSheet
+        visible={customOpen}
+        initial={minutes}
+        language={language}
+        onClose={() => setCustomOpen(false)}
+        onSave={(m) => {
+          // A built-in time is already one tap away; saving it would only list it twice.
+          if (!PRESETS.includes(m)) customs.add(m)
+          setMinutes(m)
+          setCustomOpen(false)
+        }}
+        onUseOnce={(m) => {
+          setMinutes(m)
+          setCustomOpen(false)
+        }}
+      />
     </View>
   )
 }
@@ -436,7 +487,7 @@ const styles = themedStyles(() => StyleSheet.create({
   barFill: { height: '100%', borderRadius: 3, backgroundColor: theme.color.accentBright },
   away: { marginTop: 10, fontSize: 11.5, color: theme.color.onInkDim },
 
-  presets: { flexDirection: 'row', gap: 10, marginBottom: 18 },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 18 },
   preset: {
     paddingVertical: 9,
     paddingHorizontal: 18,
@@ -446,6 +497,8 @@ const styles = themedStyles(() => StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,.05)',
   },
   presetOn: { backgroundColor: 'rgba(169,200,106,.22)' },
+  presetAdd: { borderStyle: 'dashed', backgroundColor: 'transparent', paddingHorizontal: 16 },
+  presetAddGlyph: { fontSize: 17, lineHeight: 20 },
   presetText: { fontSize: 14, color: theme.color.navIdle },
   presetTextOn: { color: theme.color.accentBright },
 

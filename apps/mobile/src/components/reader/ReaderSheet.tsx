@@ -29,7 +29,6 @@ import {
 } from '../../lib/scripture'
 import { fonts, theme, themedStyles } from '../../lib/theme'
 import { Icon } from '../Icon'
-import { LanguageCards } from '../LanguageCards'
 import { Kicker, UiText } from '../ui'
 import { useScheme } from '../../lib/theme-provider'
 import { ChapterGrid } from './ChapterGrid'
@@ -43,6 +42,7 @@ export interface ReaderSheetHandle {
 /** Genesis through Malachi. Everything past it is New Testament. */
 const OLD_TESTAMENT_LAST = 39
 const SNAP_POINTS = ['90%']
+const OPTIONS_SNAP_POINTS = ['44%']
 const PAD = 20
 
 /**
@@ -59,9 +59,14 @@ const PAD = 20
 export const ReaderSheet = forwardRef<
   ReaderSheetHandle,
   {
+    /**
+     * Which of the reader's two sheets this is. Tapping the chapter opens `navigate` — books,
+     * chapters and search, and nothing else. The sliders icon opens `options` — text size.
+     * They used to be one sheet, which put a book list under a text-size slider.
+     */
+    variant?: 'navigate' | 'options'
     language: Language
     readerLanguage: Language
-    onChangeReaderLanguage: (next: Language) => void
     translation: Translation | null
     scale: number
     onChangeScale: (next: number) => void
@@ -73,9 +78,9 @@ export const ReaderSheet = forwardRef<
   }
 >(function ReaderSheet(
   {
+    variant = 'navigate',
     language,
     readerLanguage,
-    onChangeReaderLanguage,
     translation,
     scale,
     onChangeScale,
@@ -165,7 +170,8 @@ export const ReaderSheet = forwardRef<
   const previewSize = 15 * scale
   const showingPicker = pickerBook !== null && hits === null
 
-  const controls: ReactNode = (
+  /* Text size, and only that: the language moved to the reader's header. */
+  const optionsControls: ReactNode = (
     <View style={styles.controls}>
       <Section label={t('readerTextSize')} language={language}>
         <View style={styles.sliderRow}>
@@ -190,33 +196,11 @@ export const ReaderSheet = forwardRef<
           </Text>
         </View>
       </Section>
+    </View>
+  )
 
-      <Section label={t('readerVersion')} language={language}>
-        <LanguageCards
-          value={readerLanguage}
-          onChange={onChangeReaderLanguage}
-          language={language}
-        />
-      </Section>
-
-      {/* <Pressable accessibilityRole="button" style={styles.bookmarkRow} onPress={onToggleBookmark}>
-        <View style={styles.bookmarkLabel}>
-          <Icon
-            name="bookmark"
-            size={18}
-            colour={bookmarked ? theme.color.flame : theme.color.inkSecondary}
-          />
-          <UiText language={language} size={14.5} colour={theme.color.ink} strong>
-            {bookmarked ? t('readerUnbookmark') : t('readerBookmark')}
-          </UiText>
-        </View>
-        <SettingsToggle
-          value={bookmarked}
-          onChange={onToggleBookmark}
-          accessibilityLabel={t('readerBookmark')}
-        />
-      </Pressable> */}
-
+  const controls: ReactNode = (
+    <View style={styles.controls}>
       <View style={styles.navigateHeader}>
         <Kicker language={language}>{t('readerNavigate')}</Kicker>
         {showingPicker && (
@@ -275,6 +259,23 @@ export const ReaderSheet = forwardRef<
       )}
     </View>
   )
+
+  if (variant === 'options') {
+    return (
+      <BottomSheetModal
+        ref={sheet}
+        snapPoints={OPTIONS_SNAP_POINTS}
+        enablePanDownToClose
+        backgroundStyle={styles.sheetBg}
+        handleIndicatorStyle={styles.grip}
+        backdropComponent={renderBackdrop}
+      >
+        <BottomSheetScrollView contentContainerStyle={styles.listContent}>
+          {optionsControls}
+        </BottomSheetScrollView>
+      </BottomSheetModal>
+    )
+  }
 
   return (
     <BottomSheetModal

@@ -25,6 +25,7 @@ import {
 } from '../../src/data/reader'
 import { useScheme } from '../../src/lib/theme-provider'
 import { ThemeToggleButton } from '../../src/components/ThemeControls'
+import { LanguageToggle } from '../../src/components/LanguageToggle'
 
 /**
  * The reader.
@@ -71,7 +72,9 @@ export default function Bible() {
   const [scale, setScale] = useState(1)
   const [target, setTarget] = useState<number | null>(null)
 
-  const sheet = useRef<ReaderSheetHandle>(null)
+  /* Two sheets: the chapter opens the book picker, the sliders icon opens text size. */
+  const navSheet = useRef<ReaderSheetHandle>(null)
+  const optionsSheet = useRef<ReaderSheetHandle>(null)
   /* Persisting the font scale on every frame of a drag would hammer SQLite; the live
      value still drives the UI immediately, only the write is debounced. */
   const scaleWrite = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -295,9 +298,9 @@ export default function Bible() {
       <View style={[styles.header, { paddingTop: insets.top + 2 }]}>
         <View style={styles.kickerRow}>
           {backToDay && <BackButton onPress={backToDay} label={t('back')} />}
-          <Kicker language={language} size={12} style={styles.kicker}>
-            {readerLanguage === 'am' ? t('bibleHeaderAm') : t('bibleHeaderEn')}
-          </Kicker>
+          {/* Which scripture is on the page, and the way to switch it. */}
+          <LanguageToggle value={readerLanguage} onChange={(next) => void changeReaderLanguage(next)} />
+          <View style={styles.kicker} />
 
           <ThemeToggleButton language={language} bare />
 
@@ -319,7 +322,7 @@ export default function Bible() {
             accessibilityRole="button"
             accessibilityLabel={t('readerOptions')}
             hitSlop={8}
-            onPress={() => sheet.current?.present()}
+            onPress={() => optionsSheet.current?.present()}
             style={styles.iconButton}
           >
             <Icon name="sliders" size={18} colour={theme.color.inkMuted} />
@@ -327,15 +330,32 @@ export default function Bible() {
         </View>
 
         <View style={styles.titleRow}>
-          <Title language={readerLanguage} size={34} accessibilityRole="header" style={styles.titleText}>
-            {title}
-          </Title>
+          {/*
+            * The title is the way to move: tapping the book and chapter opens the picker.
+            * The chevron is there because a heading does not look tappable on its own.
+            */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('readerNavigate')}
+            style={styles.titleButton}
+            onPress={() => navSheet.current?.present()}
+          >
+            <Title language={readerLanguage} size={34} accessibilityRole="header" style={styles.titleText}>
+              {title}
+            </Title>
+            <Icon name="chevronDown" size={18} colour={theme.color.accent} />
+          </Pressable>
 
           <View style={styles.steps}>
             <Step label="‹" onPress={() => step(-1)} accessibilityLabel={t('readerPrevious')} />
             <Step label="›" onPress={() => step(1)} accessibilityLabel={t('readerNext')} />
           </View>
         </View>
+
+        {/* The translation's name stays on the page, under the title, as attribution. */}
+        <Kicker language={language} size={10.5} colour={theme.color.inkFaint} style={styles.versionLine}>
+          {readerLanguage === 'am' ? t('bibleHeaderAm') : t('bibleHeaderEn')}
+        </Kicker>
       </View>
 
       <FlatList
@@ -432,10 +452,25 @@ export default function Bible() {
       />
 
       <ReaderSheet
-        ref={sheet}
+        ref={optionsSheet}
+        variant="options"
         language={language}
         readerLanguage={readerLanguage}
-        onChangeReaderLanguage={(next) => void changeReaderLanguage(next)}
+        translation={translation}
+        scale={scale}
+        onChangeScale={onChangeScale}
+        book={book}
+        chapter={chapter}
+        onNavigate={() => {}}
+        bookmarked={bookmarked}
+        onToggleBookmark={async () => setBookmarked(await toggleBookmark(book, chapter))}
+      />
+
+      <ReaderSheet
+        ref={navSheet}
+        variant="navigate"
+        language={language}
+        readerLanguage={readerLanguage}
         translation={translation}
         scale={scale}
         onChangeScale={onChangeScale}
@@ -500,7 +535,9 @@ const styles = themedStyles(() => StyleSheet.create({
   iconButtonDim: { opacity: 0.45 },
 
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  titleText: { flex: 1 },
+  versionLine: { marginTop: 4 },
+  titleButton: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleText: { flexShrink: 1 },
   steps: { flexDirection: 'row', gap: 8 },
   step: {
     width: 36,
