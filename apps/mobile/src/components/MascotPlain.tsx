@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, {
   Easing,
@@ -24,6 +24,10 @@ import Svg, {
 } from 'react-native-svg'
 import { theme } from '../lib/theme'
 import { useAudit } from '../lib/audit'
+import { MOVES, type MoveKey, type Mood } from '../lib/mascot-move-data'
+import { useMascotMoves } from '../lib/mascot-moves'
+
+export type { Mood, MoveKey }
 
 /**
  * The mascot: a ribbon bookmark with a face, from the v3 design.
@@ -43,18 +47,6 @@ import { useAudit } from '../lib/audit'
  * other, so a tap mid-float does not snap the character back to centre first.
  */
 
-export type Mood =
-  /** Nothing is expected of the member right now. */
-  | 'idle'
-  /** Today is unread and a streak is at stake. */
-  | 'waiting'
-  /** Today has been read. */
-  | 'pleased'
-  /** The streak has gone. Not a scolding — a face that minds. */
-  | 'sad'
-  /** A series is finished. The only mood that loops a hop, and it earns it. */
-  | 'celebrating'
-
 /**
  * The design's own canvas. Every coordinate below is read straight off it, so the
  * character scales by changing one number rather than by re-deriving the face.
@@ -73,186 +65,6 @@ const PUPIL_Y = 79.95
 const DEFAULT_W = 56
 
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
-
-/* ---------------------------------------------------------------- moves ---- */
-
-export type MoveKey =
-  | 'hop' | 'double' | 'swerve' | 'twirl' | 'jelly' | 'tilt' | 'wink' | 'stretch' | 'step'
-
-/**
- * One keyframe. Every field is absolute rather than additive, exactly as the CSS is —
- * a frame that omits `rot` in the design resets it to zero, and does so here too.
- */
-interface Frame {
-  /** 0–1 through the animation, from the keyframe's percentage. */
-  at: number
-  tx?: number
-  ty?: number
-  sx?: number
-  sy?: number
-  /** Degrees, in the plane. */
-  rot?: number
-  /** Degrees about the vertical axis — the twirl. */
-  ry?: number
-}
-
-/**
- * The nine moves, transcribed from the `@keyframes` blocks in the design's `<helmet>`.
- *
- * `mTwirl` is the one deliberate departure: its CSS declares `0%,100%` together, so the
- * final 8% would spin a full turn backwards to get from 360° to 0°. That reads as a
- * glitch rather than as a flourish, so the rotation is held at 360 to the end.
- */
-const MOVES: Record<MoveKey, { ms: number; iter: number; frames: Frame[] }> = {
-  hop: {
-    ms: 1200,
-    iter: 1,
-    frames: [
-      { at: 0, ty: 0, sx: 1, sy: 1 },
-      { at: 0.15, ty: 6, sx: 1.08, sy: 0.88 },
-      { at: 0.35, ty: -34, sx: 0.94, sy: 1.1 },
-      { at: 0.55, ty: 0, sx: 1.1, sy: 0.86 },
-      { at: 0.7, ty: -8, sx: 0.98, sy: 1.03 },
-      { at: 0.85, ty: 0, sx: 1.03, sy: 0.97 },
-      { at: 1, ty: 0, sx: 1, sy: 1 },
-    ],
-  },
-  double: {
-    ms: 1600,
-    iter: 1,
-    frames: [
-      { at: 0, ty: 0, sx: 1, sy: 1 },
-      { at: 0.12, ty: -12, sx: 1, sy: 1 },
-      { at: 0.24, ty: 0, sx: 1.05, sy: 0.92 },
-      { at: 0.36, ty: -14, sx: 1, sy: 1 },
-      { at: 0.48, ty: 0, sx: 1.06, sy: 0.9 },
-      { at: 0.58, ty: 4, sx: 1.1, sy: 0.84 },
-      { at: 0.75, ty: -38, sx: 0.92, sy: 1.12 },
-      { at: 0.92, ty: 0, sx: 1.08, sy: 0.9 },
-      { at: 1, ty: 0, sx: 1, sy: 1 },
-    ],
-  },
-  swerve: {
-    ms: 2000,
-    iter: 1,
-    frames: [
-      { at: 0, tx: 0, rot: 0 },
-      { at: 0.2, tx: -16, rot: -8 },
-      { at: 0.45, tx: 14, rot: 8 },
-      { at: 0.7, tx: -10, rot: -5 },
-      { at: 1, tx: 0, rot: 0 },
-    ],
-  },
-  twirl: {
-    ms: 2200,
-    iter: 1,
-    frames: [
-      { at: 0, ry: 0, ty: 0, sx: 1, sy: 1 },
-      { at: 0.14, ry: 180, ty: -12, sx: 1, sy: 1 },
-      { at: 0.3, ry: 360, ty: 0, sx: 1, sy: 1 },
-      { at: 0.42, ry: 360, ty: 4, sx: 1.07, sy: 0.9 },
-      { at: 0.56, ry: 360, ty: -24, sx: 0.96, sy: 1.06 },
-      { at: 0.68, ry: 360, ty: 0, sx: 1.08, sy: 0.9 },
-      { at: 0.8, ry: 360, ty: -12, sx: 1, sy: 1 },
-      { at: 0.92, ry: 360, ty: 0, sx: 1.03, sy: 0.97 },
-      { at: 1, ry: 360, ty: 0, sx: 1, sy: 1 },
-    ],
-  },
-  jelly: {
-    ms: 1400,
-    iter: 1,
-    frames: [
-      { at: 0, sx: 1, sy: 1 },
-      { at: 0.18, sx: 1.14, sy: 0.86 },
-      { at: 0.36, sx: 0.88, sy: 1.12 },
-      { at: 0.54, sx: 1.08, sy: 0.92 },
-      { at: 0.72, sx: 0.96, sy: 1.04 },
-      { at: 1, sx: 1, sy: 1 },
-    ],
-  },
-  tilt: {
-    ms: 2000,
-    iter: 1,
-    frames: [
-      { at: 0, rot: 0 },
-      { at: 0.25, rot: 10 },
-      { at: 0.6, rot: 10 },
-      { at: 0.8, rot: -3 },
-      { at: 1, rot: 0 },
-    ],
-  },
-  wink: {
-    ms: 1300,
-    iter: 1,
-    frames: [
-      { at: 0, ty: 0, rot: 0 },
-      { at: 0.25, ty: -10, rot: -4 },
-      { at: 0.45, ty: 0, rot: 0 },
-      { at: 0.6, ty: -6, rot: 3 },
-      { at: 0.8, ty: 0, rot: 0 },
-      { at: 1, ty: 0, rot: 0 },
-    ],
-  },
-  stretch: {
-    ms: 2200,
-    iter: 1,
-    frames: [
-      { at: 0, sx: 1, sy: 1, ty: 0 },
-      { at: 0.25, sx: 0.92, sy: 1.14, ty: -10 },
-      { at: 0.55, sx: 0.92, sy: 1.14, ty: -10 },
-      { at: 0.7, sx: 1.1, sy: 0.86, ty: 2 },
-      { at: 0.85, sx: 0.97, sy: 1.04, ty: 0 },
-      { at: 1, sx: 1, sy: 1, ty: 0 },
-    ],
-  },
-  step: {
-    ms: 2400,
-    iter: 2,
-    frames: [
-      { at: 0, tx: 0, ty: 0, rot: 0 },
-      { at: 0.1, tx: -12, ty: -9, rot: -4 },
-      { at: 0.2, tx: -22, ty: 0, rot: 0 },
-      { at: 0.3, tx: -30, ty: -9, rot: -4 },
-      { at: 0.4, tx: -36, ty: 0, rot: 0 },
-      { at: 0.55, tx: -12, ty: -9, rot: 4 },
-      { at: 0.65, tx: 6, ty: 0, rot: 0 },
-      { at: 0.75, tx: 20, ty: -9, rot: 4 },
-      { at: 0.85, tx: 28, ty: 0, rot: 0 },
-      { at: 0.95, tx: 8, ty: -6, rot: 0 },
-      { at: 1, tx: 0, ty: 0, rot: 0 },
-    ],
-  },
-}
-
-const MOVE_KEYS = Object.keys(MOVES) as MoveKey[]
-
-const REST: Required<Frame> = { at: 0, tx: 0, ty: 0, sx: 1, sy: 1, rot: 0, ry: 0 }
-
-/**
- * One keyframe track as a Reanimated sequence.
- *
- * CSS applies its timing function between each pair of keyframes rather than across the
- * whole animation, which is why this eases every segment rather than the sequence.
- */
-function track(
-  frames: Frame[],
-  key: 'tx' | 'ty' | 'sx' | 'sy' | 'rot' | 'ry',
-  ms: number,
-  iterations: number,
-) {
-  const steps = frames.slice(1).map((frame, i) => {
-    const previous = frames[i]!
-    const value = frame[key] ?? REST[key]
-    return withTiming(value, {
-      duration: (frame.at - previous.at) * ms,
-      easing: Easing.inOut(Easing.quad),
-    })
-  })
-  const first = frames[0]![key] ?? REST[key]
-  /* Snap to the opening frame, then play; repeated moves replay from the top. */
-  const once = withSequence(withTiming(first, { duration: 0 }), ...steps)
-  return iterations > 1 ? withRepeat(once, iterations) : once
-}
 
 /* --------------------------------------------------------------- mascot ---- */
 
@@ -284,23 +96,6 @@ export function Mascot({
   const swell = useSharedValue(1)
   const lid = useSharedValue(1)
 
-  /* Move layer. */
-  const mx = useSharedValue(0)
-  const my = useSharedValue(0)
-  const msx = useSharedValue(1)
-  const msy = useSharedValue(1)
-  const mrot = useSharedValue(0)
-  const mry = useSharedValue(0)
-  const winkLid = useSharedValue(0)
-
-  /* Press layer. */
-  const press = useSharedValue(0)
-
-  const [move, setMove] = useState<MoveKey | null>(null)
-  const lastMove = useRef<MoveKey | null>(null)
-  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   /*
    * Respect the system setting.
    *
@@ -331,6 +126,14 @@ export function Mascot({
   }, [audit.play, audit.move])
 
   const still = reduced || !armed
+
+  /* The move, press and tap layers are shared with the Rive build (`lib/mascot-moves`). */
+  const { moveStyle, pressStyle, winkLid, play, tap, pressIn, pressOut } = useMascotMoves({
+    mood,
+    playful,
+    still,
+    loopCelebration: true,
+  })
 
   /* -------- idle -------- */
   useEffect(() => {
@@ -413,130 +216,11 @@ export function Mascot({
     )
   }, [mood, still, bob, lean, swell, lid])
 
-  /* -------- moves -------- */
-  const play = useCallback(
-    (key: MoveKey) => {
-      const spec = MOVES[key]
-      lastMove.current = key
-      setMove(key)
-
-      mx.value = track(spec.frames, 'tx', spec.ms, spec.iter)
-      my.value = track(spec.frames, 'ty', spec.ms, spec.iter)
-      msx.value = track(spec.frames, 'sx', spec.ms, spec.iter)
-      msy.value = track(spec.frames, 'sy', spec.ms, spec.iter)
-      mrot.value = track(spec.frames, 'rot', spec.ms, spec.iter)
-      mry.value = track(spec.frames, 'ry', spec.ms, spec.iter)
-
-      if (key === 'wink') {
-        /* `mWinkLid`: shut from 35% to 65%, open either side. */
-        winkLid.value = withSequence(
-          withTiming(0, { duration: spec.ms * 0.2 }),
-          withTiming(1, { duration: spec.ms * 0.15, easing: Easing.out(Easing.quad) }),
-          withTiming(1, { duration: spec.ms * 0.3 }),
-          withTiming(0, { duration: spec.ms * 0.15, easing: Easing.in(Easing.quad) }),
-        )
-      }
-
-      if (endTimer.current) clearTimeout(endTimer.current)
-      endTimer.current = setTimeout(() => setMove(null), spec.ms * spec.iter + 150)
-    },
-    [mx, my, msx, msy, mrot, mry, winkLid],
-  )
-
-  /*
-   * The celebration hops for as long as it is on screen.
-   *
-   * `mDouble` is one of the nine moves, so this is the same keyframes on an endless
-   * repeat rather than a second animation that happens to look similar. It is the one
-   * place a looping celebration is right: the screen exists only to mark a finished
-   * series and is left on purpose, so the loop has somewhere to stop.
-   */
-  useEffect(() => {
-    if (mood !== 'celebrating' || still) return
-    const spec = MOVES.double
-    const loop = (key: 'tx' | 'ty' | 'sx' | 'sy' | 'rot' | 'ry') =>
-      withRepeat(track(spec.frames, key, spec.ms, 1), -1)
-    mx.value = loop('tx')
-    my.value = loop('ty')
-    msx.value = loop('sx')
-    msy.value = loop('sy')
-    mrot.value = loop('rot')
-    mry.value = loop('ry')
-    return () => {
-      cancelAnimation(mx)
-      cancelAnimation(my)
-      cancelAnimation(msx)
-      cancelAnimation(msy)
-    }
-  }, [mood, still, mx, my, msx, msy, mrot, mry])
-
-  /* A tap mid-move is ignored: the current one plays through, as in the design. */
-  const tap = useCallback(() => {
-    if (move || still || !playful) return
-    const pool = MOVE_KEYS.filter((key) => key !== lastMove.current)
-    play(pool[Math.floor(Math.random() * pool.length)]!)
-  }, [move, still, playful, play])
-
-  /* Idle moves every 10–20s, and only where the character is at home and cheerful. */
-  useEffect(() => {
-    if (!playful || still || mood === 'sad' || mood === 'celebrating') return
-    const schedule = () => {
-      idleTimer.current = setTimeout(
-        () => {
-          if (!move) play(MOVE_KEYS[Math.floor(Math.random() * MOVE_KEYS.length)]!)
-          schedule()
-        },
-        10_000 + Math.random() * 10_000,
-      )
-    }
-    schedule()
-    return () => {
-      if (idleTimer.current) clearTimeout(idleTimer.current)
-    }
-    // `move` is read inside the timer rather than depended on: re-arming the schedule
-    // on every move would restart the clock and starve the next one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playful, still, mood, play])
-
-  useEffect(
-    () => () => {
-      if (idleTimer.current) clearTimeout(idleTimer.current)
-      if (endTimer.current) clearTimeout(endTimer.current)
-    },
-    [],
-  )
-
   const idleStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: bob.value }, { rotate: `${lean.value}deg` }, { scale: swell.value }],
   }))
 
-  /*
-   * The twirl is a horizontal squeeze, not a `rotateY`.
-   *
-   * Android does not apply a Y-rotation to a view whose content is an SVG canvas — the
-   * character kept its full width right through the spin, which is the one thing the
-   * move is for. For flat art the projection of a turn about the vertical axis *is*
-   * `scaleX = cos θ`: it narrows to nothing edge-on and comes back mirrored through the
-   * far side. That is what the eye reads as a spin, and it composes with the move's own
-   * scale rather than replacing it.
-   */
-  const moveStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: mx.value },
-      { translateY: my.value },
-      { rotate: `${mrot.value}deg` },
-      { scaleX: msx.value * Math.cos((mry.value * Math.PI) / 180) },
-      { scaleY: msy.value },
-    ],
-  }))
-
-  /* `scale(1.06,.9)` with an overshoot on release — the design's press feel. */
-  const pressStyle = useAnimatedStyle(() => ({
-    transform: [{ scaleX: 1 + 0.06 * press.value }, { scaleY: 1 - 0.1 * press.value }],
-  }))
-
   const height = (size * ART_H) / ART_W
-  const spring = { duration: 160, easing: Easing.bezier(0.34, 1.56, 0.64, 1) }
 
   return (
     /*
@@ -551,28 +235,16 @@ export function Mascot({
       importantForAccessibility="no-hide-descendants"
       pointerEvents={playful ? 'auto' : 'none'}
       onStartShouldSetResponder={playful ? () => true : undefined}
-      onResponderGrant={
-        playful
-          ? () => {
-              press.value = withTiming(1, spring)
-            }
-          : undefined
-      }
+      onResponderGrant={playful ? pressIn : undefined}
       onResponderRelease={
         playful
           ? () => {
-              press.value = withTiming(0, spring)
+              pressOut()
               tap()
             }
           : undefined
       }
-      onResponderTerminate={
-        playful
-          ? () => {
-              press.value = withTiming(0, spring)
-            }
-          : undefined
-      }
+      onResponderTerminate={playful ? pressOut : undefined}
     >
       <View style={styles.layer}>
         <Animated.View style={[styles.layer, idleStyle]}>
