@@ -9,7 +9,7 @@ import { Icon } from './Icon'
 import { PrimaryButton } from './PrimaryButton'
 import { Chip, Kicker } from './ui'
 import { translate } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
  * One filter sheet for the library and the journal.
@@ -242,7 +242,7 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   badgeText: { fontSize: 12, lineHeight: 14, color: '#2a1a05', includeFontPadding: false },
 
-  scrim: { flex: 1, backgroundColor: 'rgba(5,8,2,.55)', justifyContent: 'flex-end' },
+  scrim: { flex: 1, backgroundColor: tint('rgba(5,8,2,.55)'), justifyContent: 'flex-end' },
   avoid: { width: '100%', maxWidth: 768, alignSelf: 'center' },
   sheet: {
     backgroundColor: theme.color.bg,

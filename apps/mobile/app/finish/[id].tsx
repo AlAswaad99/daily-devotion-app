@@ -10,6 +10,7 @@ import {
   completeDay, getCompletion, getDay, getReflections, saveReflection, type LocalDay,
 } from '../../src/data/repository'
 import { PaperBackdrop } from '../../src/components/Backdrop'
+import { ElfieCard } from '../../src/components/ElfieCard'
 import { Icon } from '../../src/components/Icon'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
 import { ReflectionField } from '../../src/components/ReflectionField'
@@ -58,6 +59,8 @@ export default function FinishDevotion() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Elfie's "well done", shown once the day has been recorded. */
+  const [celebrating, setCelebrating] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -80,6 +83,9 @@ export default function FinishDevotion() {
     }
   }, [id])
 
+  /** Both this page and the reading page sit on top of wherever the member came from. */
+  const leave = useCallback(() => router.dismiss(2), [router])
+
   const finish = useCallback(async () => {
     if (!day) return
     setSaving(true)
@@ -100,14 +106,19 @@ export default function FinishDevotion() {
         await AsyncStorage.removeItem(progressKey(day.id))
         await refresh()
       }
-      // Both this page and the reading page sit on top of wherever the member came from.
-      router.dismiss(2)
+      if (alreadyDone) {
+        leave()
+        return
+      }
+      // A day just finished gets a word from Elfie; the card's button is what leaves.
+      setSaving(false)
+      setCelebrating(true)
     } catch (e) {
       log.error('finish', 'could not finish the devotion', e)
       setError(e instanceof Error ? e.message : String(e))
       setSaving(false)
     }
-  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, router])
+  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, leave])
 
   if (loading) {
     return (
@@ -190,6 +201,16 @@ export default function FinishDevotion() {
           </View>
         </View>
       </ScrollView>
+
+      <ElfieCard
+        visible={celebrating}
+        language={language}
+        mood="pleased"
+        title={t('elfieDoneTitle')}
+        body={t('elfieDoneBody')}
+        primary={{ label: t('elfieDoneContinue'), onPress: leave }}
+        onClose={leave}
+      />
     </KeyboardAvoidingView>
   )
 }

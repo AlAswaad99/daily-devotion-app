@@ -13,6 +13,7 @@ import {
 import { useProfile } from '../../../src/lib/profile'
 import { lineHeightFor } from '../../../src/lib/i18n'
 import { fonts, theme, themedStyles } from '../../../src/lib/theme'
+import { useScheme } from '../../../src/lib/theme-provider'
 
 /**
  * The end of a series.
@@ -26,6 +27,8 @@ import { fonts, theme, themedStyles } from '../../../src/lib/theme'
  * the stack rather than stack on top of it.
  */
 export default function SeriesComplete() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { profile, language, t } = useProfile()
   const router = useRouter()

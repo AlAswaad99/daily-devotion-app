@@ -14,7 +14,7 @@ import { DevotionTime } from '../src/components/onboarding/DevotionTime'
 import { LanguageCards } from '../src/components/LanguageCards'
 import { SettingsToggle } from '../src/components/SettingsToggle'
 import { Kicker, PaperCard, ScreenHeader, Title, UiText } from '../src/components/ui'
-import { useProfile } from '../src/lib/profile'
+import { useProfile, type ProfileEdit } from '../src/lib/profile'
 import { useSession } from '../src/lib/session'
 import { getPreferences, setAllPreferences } from '../src/lib/notifications'
 import { supabase } from '../src/lib/supabase'
@@ -24,7 +24,7 @@ import { alert } from '../src/lib/alert'
 import { LANGUAGE_KEY } from '../src/lib/language'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useScheme } from '../src/lib/theme-provider'
-import { SchemePicker } from '../src/components/ThemeControls'
+import { PalettePicker, SchemePicker } from '../src/components/ThemeControls'
 
 /**
  * Everything a member can change about their own account.
@@ -40,7 +40,7 @@ import { SchemePicker } from '../src/components/ThemeControls'
  */
 export default function Settings() {
   useScheme()
-  const { profile, language, refresh } = useProfile()
+  const { profile, language, updateProfile } = useProfile()
   const { signOut } = useSession()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -84,17 +84,12 @@ export default function Settings() {
   )
   const f = fonts(language)
 
+  /* Applied here and on the phone's copy at once; the server hears about it afterwards. */
   const patch = useCallback(
-    async (values: Record<string, unknown>) => {
-      if (!profile) return
-      const { error } = await supabase.from('profiles').update(values).eq('id', profile.id)
-      if (error) {
-        log.info('settings', 'could not save', { message: error.message })
-        return
-      }
-      await refresh()
+    (values: ProfileEdit) => {
+      updateProfile(values)
     },
-    [profile, refresh],
+    [updateProfile],
   )
 
   /* The window is two columns; saving them together keeps the trigger's derivation honest. */
@@ -102,7 +97,7 @@ export default function Settings() {
     (nextStart: number, nextDuration: number) => {
       setStart(nextStart)
       setDuration(nextDuration)
-      void patch({
+      patch({
         reminder_at: toSqlTime(nextStart),
         reminder_duration_min: nextDuration,
       })
@@ -112,7 +107,7 @@ export default function Settings() {
 
   const chooseUiLanguage = (next: Language) => {
     void AsyncStorage.setItem(LANGUAGE_KEY, next)
-    void patch({ ui_language: next })
+    patch({ ui_language: next })
   }
 
   const confirmDelete = () => {
@@ -188,7 +183,7 @@ export default function Settings() {
                 onEndEditing={() => {
                   const trimmed = name.trim()
                   if (trimmed.length > 0 && trimmed !== profile?.display_name) {
-                    void patch({ display_name: trimmed })
+                    patch({ display_name: trimmed })
                   } else {
                     setName(profile?.display_name ?? '')
                   }
@@ -236,6 +231,7 @@ export default function Settings() {
                 duration={duration}
                 onStart={(next) => saveWindow(next, duration)}
                 onDuration={(next) => saveWindow(start, next)}
+                onWindow={saveWindow}
                 language={language}
               />
             )}
@@ -268,7 +264,7 @@ export default function Settings() {
               </UiText>
               <LanguageCards
                 value={profile?.reader_language ?? language}
-                onChange={(next) => void patch({ reader_language: next })}
+                onChange={(next) => patch({ reader_language: next })}
                 language={language}
               />
             </View>
@@ -279,6 +275,10 @@ export default function Settings() {
               {t('sectionAppearance')}
             </Kicker>
             <SchemePicker language={language} />
+            <Kicker language={language} style={styles.paletteHeading}>
+              {t('paletteLabel')}
+            </Kicker>
+            <PalettePicker language={language} />
           </View>
 
           <Section label={t('sectionAccount')} language={language}>
@@ -363,6 +363,7 @@ const styles = themedStyles(() => StyleSheet.create({
   sections: { paddingHorizontal: 20, paddingTop: 22, gap: 22 },
   section: { gap: 8 },
   sectionLabel: { paddingLeft: 6 },
+  paletteHeading: { paddingLeft: 6, marginTop: 22, marginBottom: 10 },
   card: {},
 
   row: {

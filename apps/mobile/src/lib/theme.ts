@@ -1,4 +1,7 @@
 import type { Language } from '@abide/domain'
+import {
+  DEFAULT_PALETTE, paletteSpec, recolor, recolorMap, type PaletteId,
+} from './theme-palettes'
 
 /**
  * The design tokens, from the approved v3 design.
@@ -170,6 +173,8 @@ const palettes: Record<ColorScheme, ThemeColors> = {
 }
 
 let activeScheme: ColorScheme = 'light'
+let activePalette: PaletteId = DEFAULT_PALETTE
+/** Bumped by either a scheme or a palette change: both invalidate every built style. */
 let schemeVersion = 0
 
 /** Called by the provider, synchronously, before anything below it renders. */
@@ -181,8 +186,41 @@ export function setActiveScheme(next: ColorScheme) {
 
 export const getActiveScheme = () => activeScheme
 
+/** Called by the provider, like `setActiveScheme`: during render, before anything below it. */
+export function setActivePalette(next: PaletteId) {
+  if (next === activePalette) return
+  activePalette = next
+  schemeVersion += 1
+}
+
+export const getActivePalette = () => activePalette
+
+/** The colour map for the scheme and palette showing, turned once and kept. */
+const turned = new Map<string, ThemeColors>()
+function activeColors(): ThemeColors {
+  if (activePalette === DEFAULT_PALETTE) return palettes[activeScheme]
+  const key = `${activePalette}:${activeScheme}`
+  let colors = turned.get(key)
+  if (!colors) {
+    colors = recolorMap(palettes[activeScheme], paletteSpec(activePalette))
+    turned.set(key, colors)
+  }
+  return colors
+}
+
+/**
+ * Turns a colour that is written out in a component — a tint, a gradient stop, a shadow — to the
+ * palette showing. Anything outside the olive family is returned as it is. Call it where the
+ * colour is *used* (in render, or inside `themedStyles`), never at module level, or it is
+ * frozen to the palette the app started in.
+ */
+export const tint = (value: string): string => recolor(value, paletteSpec(activePalette))
+
+const tintAll = <T extends readonly string[]>(colours: T): T =>
+  colours.map(tint) as unknown as T
+
 const colorProxy = new Proxy({} as ThemeColors, {
-  get: (_target, key: string) => palettes[activeScheme][key as keyof ThemeColors],
+  get: (_target, key: string) => activeColors()[key as keyof ThemeColors],
 })
 
 /**
@@ -212,15 +250,15 @@ export const theme = {
 
   /** Mascot and sky are gradients, so they live outside the flat colour map. */
   gradient: {
-    cta: ['#D9E8A8', '#8FB052', '#6f9440'] as const,
+    get cta() { return tintAll(['#D9E8A8', '#8FB052', '#6f9440'] as const) },
     ctaStops: [0, 0.72, 1] as const,
     get paper(): readonly [string, string] {
-      return activeScheme === 'dark' ? ['#141a0c', '#0e1308'] : ['#F2F3E2', '#E9EDD4']
+      return tintAll(activeScheme === 'dark' ? ['#141a0c', '#0e1308'] as const : ['#F2F3E2', '#E9EDD4'] as const)
     },
-    inkWelcome: ['#2c3a14', '#18220a', '#070c03'] as const,
-    inkStreak: ['#22300F', '#141D09', '#0A1005'] as const,
+    get inkWelcome() { return tintAll(['#2c3a14', '#18220a', '#070c03'] as const) },
+    get inkStreak() { return tintAll(['#22300F', '#141D09', '#0A1005'] as const) },
     /** The notification-preview panel's own two-stop mix, lit from directly overhead. */
-    inkNotification: ['#2c3a16', '#131a0a', '#131a0a'] as const,
+    get inkNotification() { return tintAll(['#2c3a16', '#131a0a', '#131a0a'] as const) },
     mascot: ['#DC2B2E', '#D42327', '#C61F26'] as const,
     mascotStops: [0, 0.4, 1] as const,
     flame: ['#F6BC45', '#E8843C', '#C05A16'] as const,
@@ -299,27 +337,33 @@ export const theme = {
 
   shadow: {
     /** Cards on paper: a soft lift plus a hairline, since the ground is low-contrast. */
-    card: {
-      shadowColor: '#1f2612',
-      shadowOpacity: 0.18,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 6 },
-      elevation: 2,
+    get card() {
+      return {
+        shadowColor: tint('#1f2612'),
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 2,
+      }
     },
     /** The roomier lift the design gives series cards and the summary card. */
-    cardBig: {
-      shadowColor: '#1f2612',
-      shadowOpacity: 0.22,
-      shadowRadius: 14,
-      shadowOffset: { width: 0, height: 9 },
-      elevation: 3,
+    get cardBig() {
+      return {
+        shadowColor: tint('#1f2612'),
+        shadowOpacity: 0.22,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 9 },
+        elevation: 3,
+      }
     },
-    cta: {
-      shadowColor: '#5E7E33',
-      shadowOpacity: 0.45,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 8 },
-      elevation: 4,
+    get cta() {
+      return {
+        shadowColor: tint('#5E7E33'),
+        shadowOpacity: 0.45,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 4,
+      }
     },
     /** The ink devotion card on Today, and the ink verse card in the reader. */
     inkCard: {
@@ -399,10 +443,11 @@ export type FontRole = keyof ReturnType<typeof fonts>
  * vocabulary, which is already how the rest of the app talks about a rescued streak.
  */
 export const dayCellState = {
-  counted: theme.color.accentBright,
-  repaired: theme.color.flame,
-  backfilled: theme.color.flamePale,
-  missed: theme.color.missed,
+  /* Getters, so the lime follows the palette instead of freezing at the one the app started in. */
+  get counted() { return theme.color.accentBright },
+  get repaired() { return theme.color.flame },
+  get backfilled() { return theme.color.flamePale },
+  get missed() { return theme.color.missed },
   future: 'transparent',
-  preJoin: theme.color.neutral,
-} as const
+  get preJoin() { return theme.color.neutral },
+}

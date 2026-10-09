@@ -10,8 +10,9 @@ import { Mascot } from '../src/components/Mascot'
 import { useSession } from '../src/lib/session'
 import { translate, lineHeightFor } from '../src/lib/i18n'
 import { LANGUAGE_KEY } from '../src/lib/language'
-import { fonts, theme, themedStyles } from '../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../src/lib/theme'
 import { useAudit } from '../src/lib/audit'
+import { useScheme } from '../src/lib/theme-provider'
 
 /**
  * The signed-out landing, and the first thing a new member sees.
@@ -26,6 +27,8 @@ import { useAudit } from '../src/lib/audit'
  * favourite or a completion. A door with nothing behind it is worse than no door.
  */
 export default function Welcome() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { session } = useSession()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -118,7 +121,7 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 13,
     borderRadius: theme.radius.pill,
-    backgroundColor: 'rgba(12,16,5,.42)',
+    backgroundColor: tint('rgba(12,16,5,.42)'),
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,.18)',
   },

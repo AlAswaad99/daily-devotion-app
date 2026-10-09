@@ -16,6 +16,7 @@ import { registerForPushNotifications, setAllPreferences } from '../src/lib/noti
 import { LANGUAGE_KEY } from '../src/lib/language'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { getAudit, useAudit } from '../src/lib/audit'
+import { useScheme } from '../src/lib/theme-provider'
 
 /**
  * Three steps: the join code, the name and devotion window, then notifications.
@@ -31,6 +32,8 @@ import { getAudit, useAudit } from '../src/lib/audit'
  * No guest browsing, by decision.
  */
 export default function Onboarding() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { session, signOut } = useSession()
   const { profile, refresh } = useProfile()
   const router = useRouter()

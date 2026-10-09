@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import type { Language } from '@abide/domain'
 import { translate } from '../../lib/i18n'
 import { RiseFade } from '../ui'
-import { fonts, theme, themedStyles } from '../../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../lib/theme'
 
 export const CODE_LENGTH = 6
 
@@ -144,7 +144,7 @@ const styles = themedStyles(() => StyleSheet.create({
     elevation: 3,
   },
   /* A typed box that is not yet the whole code: darker than empty, quieter than done. */
-  boxFilled: { borderColor: '#b9c49a' },
+  boxFilled: { borderColor: tint('#b9c49a') },
   boxComplete: { borderColor: theme.color.accentMid },
   char: { fontSize: 26, color: theme.color.ink },
 
@@ -175,7 +175,7 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 16,
     borderRadius: 16,
-    backgroundColor: 'rgba(94,126,51,.1)',
+    backgroundColor: tint('rgba(94,126,51,.1)'),
   },
   tick: {
     width: 28,

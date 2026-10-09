@@ -9,7 +9,8 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { Icon, type IconName } from './Icon'
 import { useNavVisibility } from '../lib/nav-visibility'
 import { useProfile } from '../lib/profile'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { useScheme } from '../lib/theme-provider'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
  * The bar that floats over every tab.
@@ -34,6 +35,8 @@ const TABS: Record<string, IconName> = {
 }
 
 export function FloatingNav({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+  /* The bar lives in the tab layout, above every screen, so it has to subscribe to the theme itself. */
+  useScheme()
   const { hidden } = useNavVisibility()
   const { language } = useProfile()
   const reduced = useReducedMotion()
@@ -92,7 +95,7 @@ export function FloatingNav({ state, descriptors, navigation, insets }: BottomTa
               <View style={[styles.chip, active && theme.shadow.cta]}>
                 {active && (
                   <LinearGradient
-                    colors={['#D9E8A8', '#8FB052', '#5E7E33']}
+                    colors={[tint('#D9E8A8'), tint('#8FB052'), tint('#5E7E33')]}
                     locations={[0, 0.6, 1]}
                     start={{ x: 0.1, y: 0 }}
                     end={{ x: 0.9, y: 1 }}
@@ -141,7 +144,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
   },
   blur: { ...StyleSheet.absoluteFillObject },
-  fill: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,15,4,.86)' },
+  fill: { ...StyleSheet.absoluteFillObject, backgroundColor: tint('rgba(11,15,4,.86)') },
   ring: {
     ...StyleSheet.absoluteFillObject,
     borderTopLeftRadius: theme.radius.sheet,

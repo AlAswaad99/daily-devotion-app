@@ -18,6 +18,7 @@ import { DayScene } from '../../src/components/DayScene'
 import { FlameButton } from '../../src/components/Flame'
 import { Icon } from '../../src/components/Icon'
 import { Mascot } from '../../src/components/Mascot'
+import { accessoryForPart } from '../../src/lib/mascot-accessory'
 import { InkCard, Kicker, RiseFade, Subtitle, UiText } from '../../src/components/ui'
 import {
   contentCounts,
@@ -33,7 +34,7 @@ import { StartDisclaimer } from '../../src/components/StartDisclaimer'
 import { getPreferences } from '../../src/lib/notifications'
 import { useProfile } from '../../src/lib/profile'
 import { useSession } from '../../src/lib/session'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
 import { todayLayout, useMetrics } from '../../src/lib/responsive'
 import {
   greetingFor,
@@ -45,6 +46,7 @@ import {
   reminderArrived,
   streakState,
 } from '../../src/lib/v3-logic'
+import { useScheme } from '../../src/lib/theme-provider'
 
 /**
  * Today: a sky, a character, and one thing to read.
@@ -62,6 +64,8 @@ import {
 const DISCLAIMER_OFF_KEY = 'abide.startDisclaimerOff'
 
 export default function Today() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { session, loading: sessionLoading } = useSession()
   const {
     profile,
@@ -234,7 +238,7 @@ export default function Today() {
       <DayScene part={part} />
       {/* The wash that keeps the chrome legible at the top and the card at the bottom. */}
       <LinearGradient
-        colors={['rgba(0,0,0,.14)', 'transparent', 'transparent', 'rgba(6,10,0,.5)']}
+        colors={['rgba(0,0,0,.14)', 'transparent', 'transparent', tint('rgba(6,10,0,.5)')]}
         locations={[0, 0.26, 0.5, 1]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
@@ -257,7 +261,7 @@ export default function Today() {
       >
         <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={styles.gearFill} />
-        <Icon name="gear" size={17} colour="#dfe9c4" />
+        <Icon name="gear" size={17} colour={tint('#dfe9c4')} />
       </Pressable>
 
       <View
@@ -309,6 +313,7 @@ export default function Today() {
           size={layout.mascotSize}
           playful
           lantern={arrived}
+          accessory={accessoryForPart(part)}
           mood={
             state === 'out'
               ? 'sad'
@@ -489,7 +494,7 @@ const styles = themedStyles(() => StyleSheet.create({
     borderColor: 'rgba(255,255,255,.18)',
     zIndex: 8,
   },
-  gearFill: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(12,16,5,.42)' },
+  gearFill: { ...StyleSheet.absoluteFillObject, backgroundColor: tint('rgba(12,16,5,.42)') },
 
   greeting: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 2 },
   greetingKicker: { textAlign: 'center', opacity: 0.9 },
@@ -519,7 +524,7 @@ const styles = themedStyles(() => StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: theme.radius.tile,
-    backgroundColor: 'rgba(169,200,106,.16)',
+    backgroundColor: tint('rgba(169,200,106,.16)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -550,7 +555,7 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 18,
     borderRadius: theme.radius.pill,
-    backgroundColor: 'rgba(169,200,106,.16)',
+    backgroundColor: tint('rgba(169,200,106,.16)'),
   },
   retryText: { fontSize: 13, color: theme.color.accentBright },
 

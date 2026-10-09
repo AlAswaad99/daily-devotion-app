@@ -1,31 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View,
-  type NativeScrollEvent, type NativeSyntheticEvent,
-} from 'react-native'
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatRef } from '@abide/content'
 import { meetsCompletionBar } from '@abide/domain'
-import { useProfile } from '../../src/lib/profile'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  completeDay, getCompletion, getDay, getReflections, getSummaryQuestions, isFavourite,
-  saveReflection, toggleFavourite, type LocalDay,
-} from '../../src/data/repository'
-import { alert } from '../../src/lib/alert'
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PaperBackdrop } from '../../src/components/Backdrop'
+import { ElfieCard } from '../../src/components/ElfieCard'
 import { Icon } from '../../src/components/Icon'
 import { KeyVerseCard } from '../../src/components/KeyVerseCard'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
 import { SectionAside, SectionTitle } from '../../src/components/SectionTitle'
 import { SummaryQuestions } from '../../src/components/SummaryQuestions'
-import { BackButton, Body, Kicker, Title } from '../../src/components/ui'
-import { WEEKDAYS, lineHeightFor, translate } from '../../src/lib/i18n'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
-import { log } from '../../src/lib/log'
-import { useScheme } from '../../src/lib/theme-provider'
 import { ThemeToggleButton } from '../../src/components/ThemeControls'
+import { BackButton, Body, Kicker, Title } from '../../src/components/ui'
+import {
+  completeDay,
+  getCompletion,
+  getDay,
+  getReflections,
+  getSummaryQuestions,
+  isFavourite,
+  saveReflection,
+  toggleFavourite,
+  type LocalDay,
+} from '../../src/data/repository'
+import { WEEKDAYS, translate } from '../../src/lib/i18n'
+import { log } from '../../src/lib/log'
+import { useProfile } from '../../src/lib/profile'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
 
 interface SummaryQuestion {
   ordinal: number
@@ -62,6 +76,8 @@ export default function DevotionDetail() {
   const [error, setError] = useState<string | null>(null)
 
   const [scrollDepth, setScrollDepth] = useState(0)
+  /** Elfie's "finished already?" card, and which finish it leads to. */
+  const [earlyCard, setEarlyCard] = useState<'finish' | 'done' | null>(null)
   const [seconds, setSeconds] = useState(0)
   /** Foregrounded seconds only — the timer pauses on background and resumes. */
   const foregrounded = useRef(true)
@@ -186,11 +202,8 @@ export default function DevotionDetail() {
       return
     }
 
-    alert(t('finishedAlready'), t('finishedAlreadyBody', { seconds }), [
-      { text: t('keepReading'), style: 'cancel' },
-      { text: t('markDone'), onPress: () => void submit(true) },
-    ])
-  }, [day, scrollDepth, seconds, submit, t])
+    setEarlyCard('done')
+  }, [day, scrollDepth, seconds, submit])
 
   /*
    * The reflection is its own page now. What the reading page knows — how long it was
@@ -214,8 +227,8 @@ export default function DevotionDetail() {
   )
 
   /*
-   * Finish is always tappable. If the completion bar is not met we ask once here — where
-   * "keep reading" has somewhere to go back to — and carry the answer to the next page.
+   * Finish is always tappable. If the completion bar is not met Elfie asks once here — where
+   * "keep reading" has somewhere to go back to — and the answer travels to the next page.
    */
   const onFinish = useCallback(() => {
     if (!day) return
@@ -228,11 +241,8 @@ export default function DevotionDetail() {
       openFinish(false)
       return
     }
-    alert(t('finishedAlready'), t('finishedAlreadyBody', { seconds }), [
-      { text: t('keepReading'), style: 'cancel' },
-      { text: t('markDone'), onPress: () => openFinish(true) },
-    ])
-  }, [day, scrollDepth, seconds, openFinish, t])
+    setEarlyCard('finish')
+  }, [day, scrollDepth, seconds, openFinish])
 
   const openBible = useCallback(() => {
     if (!day?.passage) return
@@ -241,6 +251,20 @@ export default function DevotionDetail() {
       params: {
         book: String(day.passage.book),
         chapter: String(day.passage.chapter),
+        /*
+         * The passage itself is highlighted, as a cross reference's verse is. A passage that runs
+         * into the next chapter highlights the rest of this one; the reader holds one chapter.
+         */
+        ...(day.passage.verseStart
+          ? {
+              verse: String(day.passage.verseStart),
+              verseEnd: String(
+                day.passage.chapterEnd != null
+                  ? 999
+                  : (day.passage.verseEnd ?? day.passage.verseStart),
+              ),
+            }
+          : {}),
         fromDay: day.id,
       },
     })
@@ -291,7 +315,7 @@ export default function DevotionDetail() {
     ? translate('summaryKicker', language)
     : day.scheduled_date === today
       ? `${weekday} · ${translate('readingWord', language)}`
-      : `${(pick(day.book_title_en ?? '', day.book_title_am ?? '')).toUpperCase()} · ${translate('partWord', language, { n: day.day_number })}`
+      : `${pick(day.book_title_en ?? '', day.book_title_am ?? '').toUpperCase()} · ${translate('partWord', language, { n: day.day_number })}`
 
   return (
     <View style={styles.screen}>
@@ -326,7 +350,12 @@ export default function DevotionDetail() {
         </View>
 
         <View style={styles.body}>
-          <Title language={language} size={isSummary ? 36 : 40} accessibilityRole="header" style={styles.title}>
+          <Title
+            language={language}
+            size={isSummary ? 36 : 40}
+            accessibilityRole="header"
+            style={styles.title}
+          >
             {isSummary
               ? pick(day.book_title_en ?? '', day.book_title_am ?? '')
               : pick(day.topic_en, day.topic_am)}
@@ -344,21 +373,29 @@ export default function DevotionDetail() {
           ) : (
             <>
               {/*
-                * The verse range, where it can be seen: right under the title, at a size
-                * that reads, with the book icon so it is plainly "what we are reading".
-                * It used to be a small spaced-out line above the title.
-                */}
+               * The verse range, where it can be seen: right under the title, at a size
+               * that reads, with the book icon so it is plainly "what we are reading".
+               * It used to be a small spaced-out line above the title.
+               */}
               {day.passage && (
-                <View style={styles.rangeRow}>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={formatRef(day.passage, language)}
+                  accessibilityHint={t('openInBible')}
+                  hitSlop={8}
+                  style={styles.rangeRow}
+                  onPress={openBible}
+                >
                   <Icon name="bible" size={19} colour={theme.color.accentDeep} />
                   <Text style={[styles.range, { fontFamily: f.labelStrong }]}>
                     {formatRef(day.passage, language)}
                   </Text>
-                </View>
+                  <Icon name="chevronRight" size={16} colour={theme.color.accentDeep} />
+                </Pressable>
               )}
               <Text style={[styles.meta, { fontFamily: f.uiMedium }]}>
                 {[
-                  pick(day.book_title_en ?? '', day.book_title_am ?? ''),
+                  // pick(day.book_title_en ?? '', day.book_title_am ?? ''),
                   translate('partWord', language, { n: day.day_number }),
                   translate('minutesRead', language, {
                     n: Math.max(1, Math.round(day.expected_seconds / 60)),
@@ -389,7 +426,9 @@ export default function DevotionDetail() {
                     language={language}
                     right={
                       keyVerse ? (
-                        <SectionAside language={language}>{formatRef(keyVerse, language)}</SectionAside>
+                        <SectionAside language={language}>
+                          {formatRef(keyVerse, language)}
+                        </SectionAside>
                       ) : undefined
                     }
                   >
@@ -527,87 +566,108 @@ export default function DevotionDetail() {
           </View>
         </View>
       </ScrollView>
+
+      <ElfieCard
+        visible={earlyCard !== null}
+        language={language}
+        mood="waiting"
+        title={t('elfieEarlyTitle')}
+        body={t('elfieEarlyBody', { seconds })}
+        primary={{ label: t('elfieStay'), onPress: () => setEarlyCard(null) }}
+        secondary={{
+          label: t('elfieFinishAnyway'),
+          onPress: () => {
+            const which = earlyCard
+            setEarlyCard(null)
+            if (which === 'done') void submit(true)
+            else openFinish(true)
+          },
+        }}
+        onClose={() => setEarlyCard(null)}
+      />
     </View>
   )
 }
 
-const styles = themedStyles(() => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.color.bg },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { paddingBottom: 130 },
+const styles = themedStyles(() =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.color.bg },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    content: { paddingBottom: 130 },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 22,
-    paddingBottom: 12,
-  },
-  headerKicker: { flex: 1 },
-  star: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: theme.color.surface,
-    borderWidth: 1,
-    borderColor: theme.color.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  starGlyph: { fontSize: 17, lineHeight: 20, color: theme.color.inkMuted },
-  starOn: { color: theme.color.flame },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingHorizontal: 22,
+      paddingBottom: 12,
+    },
+    headerKicker: { flex: 1 },
+    star: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: theme.color.surface,
+      borderWidth: 1,
+      borderColor: theme.color.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    starGlyph: { fontSize: 17, lineHeight: 20, color: theme.color.inkMuted },
+    starOn: { color: theme.color.flame },
 
-  body: { paddingHorizontal: 26, paddingTop: 4 },
-  title: { marginTop: 7 },
-  meta: { marginTop: 8, fontSize: 12, color: theme.color.inkMuted },
-  lede: { marginTop: 8 },
+    body: { paddingHorizontal: 26, paddingTop: 4 },
+    title: { marginTop: 7 },
+    meta: { marginTop: 8, fontSize: 12, color: theme.color.inkMuted },
+    lede: { marginTop: 8 },
 
-  rangeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 9,
-    marginTop: 14,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.color.tagBg,
-  },
-  range: { fontSize: 17, color: theme.color.accentDeep },
+    rangeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 9,
+      marginTop: 14,
+      paddingVertical: 9,
+      paddingHorizontal: 14,
+      borderRadius: theme.radius.pill,
+      backgroundColor: theme.color.tagBg,
+    },
+    range: { fontSize: 17, color: theme.color.accentDeep },
 
-  section: { marginTop: 30, gap: 14 },
-  prayNow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.color.tagBg,
-  },
-  prayNowText: { fontSize: 12, color: theme.color.accentDeep },
+    section: { marginTop: 30, gap: 14 },
+    prayNow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: theme.radius.pill,
+      backgroundColor: theme.color.tagBg,
+    },
+    prayNowText: { fontSize: 12, color: theme.color.accentDeep },
 
-  refRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  refChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: theme.radius.pillSoft,
-    backgroundColor: theme.color.tagBg,
-  },
-  refChipText: { fontSize: 12, color: theme.color.accentDeep },
+    refRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    refChip: {
+      paddingVertical: 7,
+      paddingHorizontal: 14,
+      borderRadius: theme.radius.pillSoft,
+      backgroundColor: theme.color.tagBg,
+    },
+    refChipText: { fontSize: 12, color: theme.color.accentDeep },
 
-  summary: { marginTop: 22 },
+    summary: { marginTop: 22 },
 
-  footer: { marginTop: 30, gap: 10 },
-  doneAlready: {
-    height: theme.layout.ctaHeight,
-    borderRadius: theme.radius.md,
-    backgroundColor: 'rgba(94,126,51,.13)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneAlreadyText: { fontSize: 14.5, color: theme.color.accentDeep },
-  editReflection: { alignItems: 'center', paddingVertical: 10 },
-  editReflectionText: { fontSize: 13.5, color: theme.color.accentDeep },
-  error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
-}))
+    footer: { marginTop: 30, gap: 10 },
+    doneAlready: {
+      height: theme.layout.ctaHeight,
+      borderRadius: theme.radius.md,
+      backgroundColor: tint('rgba(94,126,51,.13)'),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    doneAlreadyText: { fontSize: 14.5, color: theme.color.accentDeep },
+    editReflection: { alignItems: 'center', paddingVertical: 10 },
+    editReflectionText: { fontSize: 13.5, color: theme.color.accentDeep },
+    error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
+  }),
+)

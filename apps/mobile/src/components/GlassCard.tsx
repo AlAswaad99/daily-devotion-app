@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg'
-import { theme, themedStyles } from '../lib/theme'
+import { theme, themedStyles, tint } from '../lib/theme'
 import { useScheme } from '../lib/theme-provider'
 
 /**
@@ -46,8 +46,8 @@ export function GlassCard({
         <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <RadialGradient id="poolLime" cx="50%" cy="50%" r="50%">
-              <Stop offset="0" stopColor="#A9C86A" stopOpacity={dark ? 0.55 : 0.7} />
-              <Stop offset="1" stopColor="#A9C86A" stopOpacity="0" />
+              <Stop offset="0" stopColor={tint('#A9C86A')} stopOpacity={dark ? 0.55 : 0.7} />
+              <Stop offset="1" stopColor={tint('#A9C86A')} stopOpacity="0" />
             </RadialGradient>
             <RadialGradient id="poolAmber" cx="50%" cy="50%" r="50%">
               <Stop offset="0" stopColor="#F6BC45" stopOpacity={dark ? 0.4 : 0.55} />
@@ -67,7 +67,7 @@ export function GlassCard({
       <View
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: dark ? 'rgba(24,31,15,.46)' : 'rgba(255,255,255,.32)' },
+          { backgroundColor: dark ? tint('rgba(24,31,15,.46)') : 'rgba(255,255,255,.32)' },
         ]}
         pointerEvents="none"
       />

@@ -80,7 +80,7 @@ export function KeyVerseCard({
         <Text
           style={[
             styles.verse,
-            { fontFamily: f.italic, lineHeight: lineHeightFor(language, 17) },
+            { fontFamily: f.italic, lineHeight: lineHeightFor(language, 15) },
           ]}
         >
           “{verse}”
@@ -124,7 +124,7 @@ export function KeyVerseCard({
                   key={`${v.chapter}:${v.verse}`}
                   style={[
                     styles.line,
-                    { fontFamily: fonts(readerLanguage).body, lineHeight: lineHeightFor(readerLanguage, 16.5) },
+                    { fontFamily: fonts(readerLanguage).body, lineHeight: lineHeightFor(readerLanguage, 15) },
                   ]}
                 >
                   <Text style={[styles.num, { fontFamily: f.labelStrong }]}>
@@ -149,7 +149,7 @@ export function KeyVerseCard({
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-  verse: { fontSize: 17, color: theme.color.ink },
+  verse: { fontSize: 15, color: theme.color.ink },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: theme.color.line, marginTop: 16 },
   more: {
     flexDirection: 'row',
@@ -168,7 +168,7 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   chevronUp: { transform: [{ rotate: '180deg' }] },
   passage: { marginTop: 14, gap: 10 },
-  line: { fontSize: 16.5, color: theme.color.inkBody },
+  line: { fontSize: 15, color: theme.color.inkBody },
   num: { fontSize: 11, color: theme.color.accent },
   note: { fontSize: 13, color: theme.color.inkMuted },
   missing: { gap: 10, alignItems: 'flex-start' },

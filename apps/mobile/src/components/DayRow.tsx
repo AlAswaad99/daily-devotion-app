@@ -3,7 +3,7 @@ import { formatEthiopic, type Language, type LibraryDay } from '@abide/domain'
 import { formatRef } from '@abide/content'
 import { Kicker, PaperCard, RiseFade, Subtitle, UiText } from './ui'
 import { translate } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 import { useScheme } from '../lib/theme-provider'
 
 /**
@@ -40,7 +40,7 @@ export function DayRow({
     : isToday
       ? { bg: theme.color.flame, fg: '#2a1a05' }
       : day.completed
-        ? { bg: 'rgba(94,126,51,.14)', fg: theme.color.accentDeep }
+        ? { bg: tint('rgba(94,126,51,.14)'), fg: theme.color.accentDeep }
         : { bg: theme.color.panel, fg: theme.color.inkMuted }
 
   const pills: { label: string; bg: string; fg: string; border: string }[] = []
@@ -56,7 +56,7 @@ export function DayRow({
   } else if (day.completed) {
     pills.push({
       label: `✓ ${formatEthiopic(day.scheduledDate, language)}`,
-      bg: 'rgba(94,126,51,.13)',
+      bg: tint('rgba(94,126,51,.13)'),
       fg: theme.color.accentDeep,
       border: 'transparent',
     })

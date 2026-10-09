@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Language } from '@abide/domain'
 import { Icon } from './Icon'
 import { fonts, theme, themedStyles } from '../lib/theme'
+import { PALETTES, paletteSpec, recolor, type PaletteId } from '../lib/theme-palettes'
 import { useScheme, type SchemePreference } from '../lib/theme-provider'
 import { translate } from '../lib/i18n'
 
@@ -71,7 +72,88 @@ export function SchemePicker({ language }: { language: Language }) {
   )
 }
 
+const PALETTE_NAMES: Record<PaletteId, 'paletteOlive' | 'paletteOcean' | 'paletteTeal' | 'palettePlum' | 'paletteRose' | 'paletteClay' | 'paletteGraphite'> = {
+  olive: 'paletteOlive',
+  ocean: 'paletteOcean',
+  teal: 'paletteTeal',
+  plum: 'palettePlum',
+  rose: 'paletteRose',
+  clay: 'paletteClay',
+  graphite: 'paletteGraphite',
+}
+
+/**
+ * Settings' colour themes: the olive the app is drawn in, and six other hues.
+ *
+ * Each swatch is the palette's own dark ink with its accent on top — the two colours the app
+ * is mostly made of — computed from the same function that recolours the app, so what is shown
+ * here is what is selected. A theme changes the colours and nothing else: the streak's amber,
+ * Elfie, and the skies stay as they are.
+ */
+export function PalettePicker({ language }: { language: Language }) {
+  const { palette, setPalette } = useScheme()
+  const f = fonts(language)
+
+  return (
+    <View style={styles.palettes}>
+      {PALETTES.map(({ id }) => {
+        const on = palette === id
+        const spec = paletteSpec(id)
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityLabel={translate(PALETTE_NAMES[id], language)}
+            accessibilityState={{ selected: on }}
+            style={[styles.paletteCard, on && styles.paletteCardOn]}
+            onPress={() => setPalette(id)}
+          >
+            <View style={[styles.swatch, { backgroundColor: recolor('#16200c', spec) }]}>
+              <View style={[styles.swatchDot, { backgroundColor: recolor('#A9C86A', spec) }]}>
+                {on && <Icon name="check" size={13} colour={recolor('#16200c', spec)} strokeWidth={3} />}
+              </View>
+            </View>
+            <Text style={[styles.paletteName, { fontFamily: f.label }, on && styles.paletteNameOn]}>
+              {translate(PALETTE_NAMES[id], language)}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 const styles = themedStyles(() => StyleSheet.create({
+  palettes: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  paletteCard: {
+    width: '22.5%',
+    flexGrow: 1,
+    minWidth: 76,
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: theme.color.line,
+    backgroundColor: theme.color.surface,
+  },
+  paletteCardOn: { borderColor: theme.color.accent, borderWidth: 2.5, paddingVertical: 11.5 },
+  swatch: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paletteName: { fontSize: 12.5, color: theme.color.inkSecondary },
+  paletteNameOn: { color: theme.color.ink },
   button: {
     width: 38,
     height: 38,

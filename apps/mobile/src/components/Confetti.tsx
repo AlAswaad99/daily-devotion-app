@@ -11,6 +11,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
+import { tint } from '../lib/theme'
 
 /**
  * Slow drifting pieces behind the celebration.
@@ -105,7 +106,7 @@ function Piece({
           width: size,
           height: size,
           borderRadius: square ? 3 : size / 2,
-          backgroundColor: colour,
+          backgroundColor: tint(colour),
         },
         animated,
       ]}

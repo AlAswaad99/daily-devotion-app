@@ -6,7 +6,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { LinearGradient } from 'expo-linear-gradient'
-import { theme, themedStyles } from '../lib/theme'
+import { theme, themedStyles, tint } from '../lib/theme'
 
 const TRACK_W = 50
 const TRACK_H = 30
@@ -58,7 +58,7 @@ export function SettingsToggle({
       {/* The design's own switch gradient, which is not the CTA's three-stop lime. */}
       {value && (
         <LinearGradient
-          colors={['#A9C86A', '#5E7E33']}
+          colors={[tint('#A9C86A'), tint('#5E7E33')]}
           start={{ x: 0.15, y: 0 }}
           end={{ x: 0.85, y: 1 }}
           style={styles.fill}
@@ -85,7 +85,7 @@ const styles = themedStyles(() => StyleSheet.create({
     height: KNOB,
     borderRadius: KNOB / 2,
     backgroundColor: theme.color.knob,
-    shadowColor: '#1f2612',
+    shadowColor: tint('#1f2612'),
     shadowOpacity: 0.25,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },

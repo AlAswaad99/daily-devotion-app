@@ -7,6 +7,7 @@ import { Numeral, ScreenHeader, UiText } from '../src/components/ui'
 import { listSessions, summary, type PrayerSession, type PrayerSummary } from '../src/data/prayer'
 import { useProfile } from '../src/lib/profile'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
+import { useScheme } from '../src/lib/theme-provider'
 
 const mmss = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds))
@@ -21,6 +22,8 @@ const mmss = (seconds: number) => {
  * sessions are for someone who wants to look back, which is a different moment.
  */
 export default function FocusHistory() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { language, t } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()

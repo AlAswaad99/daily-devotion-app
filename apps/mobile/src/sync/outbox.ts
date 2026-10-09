@@ -10,7 +10,10 @@ import { log } from '../lib/log'
  * safe: the server has seen that id before and treats the repeat as a no-op.
  */
 
-export type OutboxEntity = 'completion' | 'reflection' | 'favorite' | 'prayer_session'
+export type OutboxEntity =
+  | 'completion' | 'reflection' | 'favorite' | 'prayer_session'
+  /** Reader marks go to their own server functions (`sync_reader_data`), not `sync_outbox`. */
+  | 'highlight' | 'bookmark'
 
 export interface OutboxItem {
   id: number

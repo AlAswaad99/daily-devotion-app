@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated'
@@ -13,7 +12,7 @@ import { DayScene } from '../DayScene'
 import { Icon } from '../Icon'
 import { Kicker } from '../ui'
 import { translate } from '../../lib/i18n'
-import { fonts, theme, themedStyles } from '../../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../lib/theme'
 
 /**
  * Choosing when to read: four skies, then a nudge.
@@ -33,12 +32,19 @@ export function DevotionTime({
   duration,
   onStart,
   onDuration,
+  onWindow,
   language,
 }: {
   start: MinuteOfDay
   duration: number
   onStart: (next: MinuteOfDay) => void
   onDuration: (next: number) => void
+  /**
+   * Both columns at once, for a tap on a card, which sets the start *and* the duration. Two
+   * separate calls would hand the second one the start time from before the first — a screen
+   * that saves the window whole would write the old start straight back over the new one.
+   */
+  onWindow?: (start: MinuteOfDay, duration: number) => void
   language: Language
 }) {
   const f = fonts(language)
@@ -60,6 +66,10 @@ export function DevotionTime({
             /* The selected card shows the chosen time; the rest show where they start. */
             minute={part === selected ? start : PART_STARTS[part]}
             onPress={() => {
+              if (onWindow) {
+                onWindow(PART_STARTS[part], 30)
+                return
+              }
               onStart(PART_STARTS[part])
               onDuration(30)
             }}
@@ -131,10 +141,14 @@ function PartCard({
   }, [selected, reduced, progress])
 
   const animatedSlot = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + 0.02 * progress.value }],
+    transform: [{ scale: 1 + 0.025 * progress.value }],
   }))
   const animatedRing = useAnimatedStyle(() => ({
     opacity: progress.value,
+  }))
+  /* The scene is the backdrop, not the point: it is veiled on every card and lifts on the chosen one. */
+  const animatedVeil = useAnimatedStyle(() => ({
+    opacity: 0.66 - 0.34 * progress.value,
   }))
 
   return (
@@ -159,28 +173,32 @@ function PartCard({
         onPress={onPress}
       >
         <DayScene part={part} animate={false} />
-        {/* Without this the label sits on bright sky and stops being readable. */}
-        <LinearGradient
-          colors={['rgba(6,10,0,0)', 'rgba(6,10,0,.72)']}
-          locations={[0.3, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+        {/* Over the whole scene, so the name stays readable on the brightest sky. */}
+        <Animated.View style={[styles.veil, animatedVeil]} pointerEvents="none" />
 
         {selected && (
           <View style={styles.tick}>
-            <Text style={styles.tickMark}>✓</Text>
+            <Icon name="check" size={14} colour={theme.color.inkDeep} strokeWidth={3} />
           </View>
         )}
 
-        <View style={styles.cardFoot}>
-          <Kicker language={language} size={10} tracking={1.6} colour={theme.color.onInk}>
-            {translate(part, language).toUpperCase()}
-          </Kicker>
+        <View style={styles.cardCentre} pointerEvents="none">
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[
+              styles.cardName,
+              { fontFamily: f.title },
+              !selected && styles.cardNameOff,
+            ]}
+          >
+            {translate(part, language)}
+          </Text>
           <Text
             numberOfLines={1}
             style={[
               styles.cardTime,
-              { fontFamily: f.label },
+              { fontFamily: selected ? f.labelStrong : f.label },
               selected && styles.cardTimeOn,
             ]}
           >
@@ -275,29 +293,41 @@ const styles = themedStyles(() => StyleSheet.create({
     borderColor: theme.color.line,
   },
   card: {
-    height: 104,
+    height: 112,
     borderRadius: theme.radius.md - 1,
     overflow: 'hidden',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
+  veil: { ...StyleSheet.absoluteFillObject, backgroundColor: tint('#060a00') },
+  cardCentre: { alignItems: 'center', paddingHorizontal: 10, gap: 3 },
+  cardName: {
+    fontSize: 24,
+    lineHeight: 30,
+    color: '#ffffff',
+    textAlign: 'center',
+    includeFontPadding: false,
+    textShadowColor: 'rgba(0,0,0,.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
+  },
+  cardNameOff: { color: 'rgba(255,255,255,.82)' },
   /* The selection ring: painted outside the card's own bounds, like the design's
      box-shadow, so it never participates in the grid's layout. */
   ring: {
     position: 'absolute',
-    top: -2.5,
-    left: -2.5,
-    right: -2.5,
-    bottom: -2.5,
-    borderRadius: theme.radius.md + 2.5,
-    borderWidth: 2.5,
-    borderColor: theme.color.accentMid,
+    top: -3.5,
+    left: -3.5,
+    right: -3.5,
+    bottom: -3.5,
+    borderRadius: theme.radius.md + 3.5,
+    borderWidth: 3.5,
+    borderColor: theme.color.accentBright,
     ...theme.shadow.cta,
   },
-  cardFoot: { paddingHorizontal: 12, paddingBottom: 9, gap: 2 },
   cardTime: {
-    fontSize: 11.5,
-    lineHeight: 14,
-    color: 'rgba(242,243,226,.75)',
+    fontSize: 12.5,
+    lineHeight: 15,
+    color: tint('rgba(242,243,226,.78)'),
     includeFontPadding: false,
   },
   cardTimeOn: { color: theme.color.accentPale },
@@ -305,14 +335,13 @@ const styles = themedStyles(() => StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     backgroundColor: theme.color.accentMid,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tickMark: { fontSize: 12, lineHeight: 14, color: theme.color.inkDeep, fontWeight: '800' },
 
   panel: {
     marginTop: 8,

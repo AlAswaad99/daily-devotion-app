@@ -23,9 +23,10 @@ import {
 import { STREAK_COPY, fill, lineHeightFor } from '../src/lib/i18n'
 import { useProfile } from '../src/lib/profile'
 import { supabase } from '../src/lib/supabase'
-import { fonts, theme, themedStyles } from '../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../src/lib/theme'
 import { missedRun, streakState } from '../src/lib/v3-logic'
 import { isOnline } from '../src/sync/sync'
+import { useScheme } from '../src/lib/theme-provider'
 
 interface DayRowData {
   id: string
@@ -47,6 +48,8 @@ type CellState = 'counted' | 'repaired' | 'backfilled' | 'missed' | 'future' | '
  * fading, and gone out with smoke rising off it. An emoji could carry one.
  */
 export default function Streak() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { profile, streak, today, language, t, refresh, sync } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -149,9 +152,9 @@ export default function Streak() {
       setBusy(false)
 
       if (error) {
-        // The server has the final say; if it refuses, show why rather than
-        // pretending the optimistic offer was right.
-        alert(t('repair'), error.message)
+        // The server has the final say; if it refuses, show why rather than pretending the
+        // optimistic offer was right. A failure with no code never reached it.
+        alert(t('repair'), error.code ? error.message : t('repairCouldNotReach'))
         await refresh()
         await load()
         return
@@ -181,7 +184,7 @@ export default function Streak() {
   const copy = STREAK_COPY[language][state]
   const missed = missedRun(streak, today)
   const countColour =
-    state === 'strong' ? theme.color.flame : state === 'low' ? '#D8A85C' : '#7c8a70'
+    state === 'strong' ? theme.color.flame : state === 'low' ? '#D8A85C' : tint('#7c8a70')
 
   return (
     <View style={styles.screen}>
@@ -254,6 +257,16 @@ export default function Streak() {
             style={styles.offline}
           >
             {t('offline')}
+          </UiText>
+        )}
+        {!online && mostRecentMiss && (
+          <UiText
+            language={language}
+            size={13}
+            colour={theme.color.onInkSecondary}
+            style={styles.repairOffline}
+          >
+            {t('repairNeedsConnection')}
           </UiText>
         )}
 
@@ -404,6 +417,7 @@ const styles = themedStyles(() => StyleSheet.create({
   tileLabel: { marginTop: 3 },
 
   offline: { textAlign: 'center', marginTop: 14 },
+  repairOffline: { textAlign: 'center', marginTop: 8, paddingHorizontal: 24 },
 
   repair: {
     marginHorizontal: 20,

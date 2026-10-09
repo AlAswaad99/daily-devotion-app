@@ -6,7 +6,7 @@ import {
 import { InkBackdrop } from '../Backdrop'
 import { Mascot } from '../Mascot'
 import { translate, lineHeightFor } from '../../lib/i18n'
-import { fonts, theme, themedStyles } from '../../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../lib/theme'
 
 const GREETING: Record<PartOfDay, 'greetingMorning'> = {
   morning: 'greetingMorning',
@@ -118,7 +118,7 @@ const styles = themedStyles(() => StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
     /* Not quite opaque, so a little of the ink beneath shows through as an OS card does. */
-    backgroundColor: 'rgba(242,243,226,.96)',
+    backgroundColor: tint('rgba(242,243,226,.96)'),
     borderRadius: theme.radius.md,
     padding: 13,
   },

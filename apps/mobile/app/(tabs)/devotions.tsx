@@ -19,7 +19,7 @@ import {
 import { RANGES, inRange, type RangeKey } from '../../src/lib/ranges'
 import { FilterButton, FilterSheet, activeFilterCount, type FilterGroup } from '../../src/components/FilterSheet'
 import { translate } from '../../src/lib/i18n'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
 
 /**
@@ -394,7 +394,7 @@ const styles = themedStyles(() => StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: theme.radius.tile,
-    backgroundColor: 'rgba(94,126,51,.13)',
+    backgroundColor: tint('rgba(94,126,51,.13)'),
     alignItems: 'center',
     justifyContent: 'center',
   },

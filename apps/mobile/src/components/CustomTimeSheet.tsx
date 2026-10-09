@@ -5,7 +5,7 @@ import type { Language } from '@abide/domain'
 import { PrimaryButton } from './PrimaryButton'
 import { MAX_PRESET, MIN_PRESET } from '../lib/focus-presets'
 import { translate } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
  * Pick a prayer length of your own.
@@ -116,7 +116,7 @@ export function CustomTimeSheet({
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(5,8,2,.62)', justifyContent: 'flex-end' },
+  scrim: { flex: 1, backgroundColor: tint('rgba(5,8,2,.62)'), justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: theme.color.inkDeeper,
     borderTopLeftRadius: theme.radius.sheet,

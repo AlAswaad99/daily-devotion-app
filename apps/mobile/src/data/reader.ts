@@ -1,12 +1,15 @@
 import { getDatabase, getMeta, setMeta } from '../db/database'
+import { enqueue } from '../sync/outbox'
+import { flushSoon } from '../sync/sync'
 
 /**
  * What the reader remembers.
  *
  * Highlights and bookmarks are stored against the canonical reference, not against a
  * translation, so a member who switches reader language keeps their marks. They are
- * device-local by design: the spec does not sync them, and unlike a reflection a
- * highlight is closer to a dog-ear than to something written.
+ * written to the phone first and queued for the account (`sync_reader_data`), so they
+ * survive a reinstall and appear on a second phone. A removal is queued too, with its own
+ * timestamp: last write wins across phones.
  */
 
 export async function listHighlights(book: number, chapter: number): Promise<number[]> {
@@ -37,6 +40,8 @@ export async function setHighlight(
       verse,
     ])
   }
+  await enqueue('highlight', { book, chapter, verse, at: new Date().toISOString() }, on ? 'upsert' : 'delete')
+  flushSoon()
 }
 
 export async function isBookmarked(book: number, chapter: number): Promise<boolean> {
@@ -51,15 +56,40 @@ export async function isBookmarked(book: number, chapter: number): Promise<boole
 /** Returns the state it left the chapter in, so the caller does not have to re-read. */
 export async function toggleBookmark(book: number, chapter: number): Promise<boolean> {
   const db = await getDatabase()
+  const at = new Date().toISOString()
   if (await isBookmarked(book, chapter)) {
     await db.runAsync('delete from bookmarks where book = ? and chapter = ?', [book, chapter])
+    await enqueue('bookmark', { book, chapter, at }, 'delete')
+    flushSoon()
     return false
   }
   await db.runAsync(
     'insert into bookmarks (book, chapter, created_at) values (?, ?, ?)',
-    [book, chapter, new Date().toISOString()],
+    [book, chapter, at],
   )
+  await enqueue('bookmark', { book, chapter, at }, 'upsert')
+  flushSoon()
   return true
+}
+
+const BACKFILLED = 'reader.queued'
+
+/**
+ * Marks made before they synced exist only on this phone. Once, queue them all so the account
+ * has them — the first sync after this update is what lifts a phone's existing highlights up.
+ */
+export async function queueExistingMarks(): Promise<void> {
+  if ((await getMeta(BACKFILLED)) === '1') return
+  const db = await getDatabase()
+  const [highlights, bookmarks] = await Promise.all([
+    db.getAllAsync<{ book: number; chapter: number; verse: number }>('select book, chapter, verse from highlights'),
+    db.getAllAsync<{ book: number; chapter: number; created_at: string }>('select book, chapter, created_at from bookmarks'),
+  ])
+  const now = new Date().toISOString()
+  for (const h of highlights) await enqueue('highlight', { ...h, at: now })
+  for (const b of bookmarks) await enqueue('bookmark', { book: b.book, chapter: b.chapter, at: b.created_at || now })
+  await setMeta(BACKFILLED, '1')
+  if (highlights.length + bookmarks.length > 0) flushSoon()
 }
 
 export interface Bookmark {

@@ -16,6 +16,7 @@ import Animated, {
 import Svg, {
   Defs,
   Ellipse,
+  G,
   LinearGradient,
   Path,
   Rect,
@@ -26,6 +27,7 @@ import { theme } from '../lib/theme'
 import { useAudit } from '../lib/audit'
 import { MOVES, type MoveKey, type Mood } from '../lib/mascot-move-data'
 import { useMascotMoves } from '../lib/mascot-moves'
+import { visibleAccessory, type Accessory, type Pose } from '../lib/mascot-accessory'
 
 export type { Mood, MoveKey }
 
@@ -66,6 +68,96 @@ const DEFAULT_W = 56
 
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
 
+/* ------------------------------------------------------------ accessories ---- */
+
+/**
+ * What Elfie wears over her eyes, as shapes for any `Svg` on the 150×214 grid — the vector face
+ * draws it inside its own canvas, and the Rive build lays it over the Rive view.
+ *
+ * Sunglasses: two dark lenses on the eyes, a bridge, a short arm to each side. A mask: a night-blue
+ * sleeping mask over both eyes with a notch for the nose and a pair of sleepy eyes printed on it.
+ * Both are flat fills and one stroke colour, like the rest of her, and both end above the mouth.
+ */
+export function AccessoryShapes({ kind }: { kind: Accessory }) {
+  if (kind === 'sunglasses') {
+    return (
+      <G>
+        <Path d="M21,68 L5,65 M129,68 L145,65" stroke="#1F1A17" strokeWidth="4" strokeLinecap="round" />
+        <Path d="M70,70 Q75,63 80,70" stroke="#1F1A17" strokeWidth="4" strokeLinecap="round" fill="none" />
+        <Rect x="19.5" y="55.5" width="51" height="47" rx="19" fill="#1F1A17" />
+        <Rect x="79.5" y="55.5" width="51" height="47" rx="19" fill="#1F1A17" />
+        {/* The glint on each lens. */}
+        <Path d="M29,70 L41,65 M89,70 L101,65" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="3.5" strokeLinecap="round" />
+      </G>
+    )
+  }
+  return (
+    <G>
+      <Path d="M10,76 L0,74 M140,76 L150,74" stroke="#2C3560" strokeWidth="4" strokeLinecap="round" />
+      <Path
+        d="M10,76 C10,62 22,56 36,56 L62,56 C70,56 72,64 75,64 C78,64 80,56 88,56 L114,56 C128,56 140,62 140,76 C140,93 128,103 112,103 L90,103 C82,103 79,96 75,96 C71,96 68,103 60,103 L38,103 C22,103 10,93 10,76 Z"
+        fill="#35406B"
+      />
+      <Path d="M28,82 Q46,92 64,82 M86,82 Q104,92 122,82" stroke="#9AA7DB" strokeWidth="3" strokeLinecap="round" fill="none" />
+    </G>
+  )
+}
+
+/**
+ * Elfie reading, or praying, as shapes for any `Svg` on the 150×214 grid.
+ *
+ * Reading: an open Bible held in front of her, a hand at each side of it. Praying: her eyes shut
+ * (the lids are the body's own colour, with a soft curve for each closed eye) and two small hands
+ * pressed together at her chest. Like the accessories, these are laid over the character, so they
+ * work the same on the vector and the Rive builds.
+ */
+export function PoseShapes({ kind }: { kind: Pose }) {
+  if (kind === 'reading') {
+    return (
+      <G>
+        {/* The cover showing under the pages, then the pages, the spine, and a few lines of text. */}
+        <Path d="M24,146 L24,184 C40,178 60,178 75,184 C90,178 110,178 126,184 L126,146 Z" fill="#5B2A14" />
+        <Path
+          d="M75,146 C60,139 40,139 27,145 L27,180 C40,174 60,174 75,180 C90,174 110,174 123,180 L123,145 C110,139 90,139 75,146 Z"
+          fill="#FFF8EE"
+          stroke="#3A2218"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <Path d="M75,146 L75,180" stroke="#3A2218" strokeWidth="2.2" />
+        <Path
+          d="M36,152 C46,150 56,150 67,153 M36,160 C46,158 56,158 67,161 M36,168 C46,166 56,166 67,169 M83,153 C94,150 104,150 114,152 M83,161 C94,158 104,158 114,160 M83,169 C94,166 104,166 114,168"
+          stroke="#B9A58C"
+          strokeWidth="2"
+          strokeLinecap="round"
+          fill="none"
+        />
+        {/* Her hands at the two lower corners. */}
+        <Ellipse cx="25" cy="178" rx="9" ry="8" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" />
+        <Ellipse cx="125" cy="178" rx="9" ry="8" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" />
+      </G>
+    )
+  }
+  return (
+    <G>
+      {/* Eyes shut: the lids cover the whites, a soft curve for each. */}
+      {/* Each lid is the body's own colour where it sits on the diagonal gradient. */}
+      <Ellipse cx="46.15" cy="79.95" rx="23" ry="23" fill="#D7262A" />
+      <Ellipse cx="103.85" cy="79.95" rx="23" ry="23" fill="#D42327" />
+      <Path
+        d="M30,80 Q46,92 62,80 M88,80 Q104,92 120,80"
+        stroke="#3A2218"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* Hands together. */}
+      <Ellipse cx="68.5" cy="156" rx="8.5" ry="19" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="9" origin="68.5,156" />
+      <Ellipse cx="81.5" cy="156" rx="8.5" ry="19" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="-9" origin="81.5,156" />
+    </G>
+  )
+}
+
 /* --------------------------------------------------------------- mascot ---- */
 
 export function Mascot({
@@ -73,9 +165,15 @@ export function Mascot({
   size = DEFAULT_W,
   lantern = false,
   playful = false,
+  accessory = null,
+  pose,
   style,
 }: {
+  /** Reading a Bible or praying. Only the set-apart screen uses it. */
+  pose?: Pose
   mood?: Mood
+  /** Sunglasses or a sleeping mask, from the time of day. Not worn when she is sad. */
+  accessory?: Accessory | null
   /** Width in points. Height follows the design's 150:222 ratio. */
   size?: number
   /** The reminder-arrival signal: a lit lantern held out to the right. */
@@ -126,6 +224,7 @@ export function Mascot({
   }, [audit.play, audit.move])
 
   const still = reduced || !armed
+  const worn = visibleAccessory(accessory, mood)
 
   /* The move, press and tap layers are shared with the Rive build (`lib/mascot-moves`). */
   const { moveStyle, pressStyle, winkLid, play, tap, pressIn, pressOut } = useMascotMoves({
@@ -133,6 +232,7 @@ export function Mascot({
     playful,
     still,
     loopCelebration: true,
+    eyesCovered: worn !== null,
   })
 
   /* -------- idle -------- */
@@ -257,6 +357,8 @@ export function Mascot({
                 lid={lid}
                 winkLid={winkLid}
                 lantern={lantern}
+                accessory={worn}
+                {...(pose ? { pose } : {})}
               />
             </Animated.View>
           </Animated.View>
@@ -274,13 +376,17 @@ function Face({
   lid,
   winkLid,
   lantern,
+  accessory,
+  pose,
 }: {
+  pose?: Pose
   mood: Mood
   width: number
   height: number
   lid: SharedValue<number>
   winkLid: SharedValue<number>
   lantern: boolean
+  accessory: Accessory | null
 }) {
   /* The pupil squashes vertically about its own centre, which is what a blink looks like. */
   const pupilProps = useAnimatedProps(() => ({ ry: 12 * lid.value }))
@@ -381,6 +487,8 @@ function Face({
         {/* The wink lid, in the body's own colour so it reads as the face closing. */}
         <AnimatedEllipse cx="103.85" rx="22" animatedProps={winkProps} fill="#D42327" />
 
+        {accessory && <AccessoryShapes kind={accessory} />}
+
         {mood === 'idle' && (
           <Path
             d="M54.5,111.25 C60,133.75 90,133.75 95.5,111.25"
@@ -420,6 +528,8 @@ function Face({
             <Ellipse cx="41" cy="103" rx="4.5" ry="6.5" fill="#9CCBE8" />
           </>
         )}
+
+        {pose && <PoseShapes kind={pose} />}
       </Svg>
 
       {lantern && <Lantern scale={width / ART_W} />}

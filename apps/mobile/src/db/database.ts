@@ -123,12 +123,20 @@ export async function clearLocalData(): Promise<void> {
     delete from reflections;
     delete from favorites;
     delete from outbox;
+    delete from highlights;
+    delete from bookmarks;
   `)
   // Only the keys that belong to the departing account. The ministry's date is not
   // theirs, and dropping it left the next launch unable to say what today was.
-  await db.runAsync(
-    `delete from meta where key in (?, ?, ?)`,
+  const departing = [
     META_LAST_PULL, META_STREAK, 'profile',
+    // Local-first state that belongs to the account: unsent settings and switches, the reader's
+    // sync cursor and its one-time queueing flag.
+    'profile.pending', 'notif.prefs', 'notif.prefs.pending', 'reader_last_pull', 'reader.queued',
+  ]
+  await db.runAsync(
+    `delete from meta where key in (${departing.map(() => '?').join(', ')})`,
+    ...departing,
   )
   log.info('db', 'cleared local user data')
 }

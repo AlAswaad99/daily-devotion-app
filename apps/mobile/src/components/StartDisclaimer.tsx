@@ -1,19 +1,26 @@
-import { useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { Icon } from './Icon'
+import { Mascot } from './Mascot'
 import { PrimaryButton } from './PrimaryButton'
 import { Body } from './ui'
 import { translate } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { poseForDay } from '../lib/mascot-accessory'
+import { useMetrics } from '../lib/responsive'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
- * The beat before a devotion opens: a reminder that this is time set apart.
+ * The beat before a devotion opens: a whole screen for the reminder that this is time set apart.
  *
- * It is a prompt, not a gate — "Not now" and a tap outside both close it without
- * starting — and "don't show again" is on the sheet rather than buried in Settings,
- * because the first time it is useful and the fifth time it is friction.
+ * Elfie is on it, reading a Bible or praying — which of the two alternates by day — so the
+ * message arrives as someone doing the thing rather than as a list of rules. It is a prompt,
+ * not a gate: "Not now", the down arrow and the back button all close it without starting, and
+ * "don't show again" is on the screen rather than buried in Settings, because the first time it
+ * is useful and the fifth time it is friction.
  */
 export function StartDisclaimer({
   visible,
@@ -29,106 +36,138 @@ export function StartDisclaimer({
 }) {
   const [dontShow, setDontShow] = useState(false)
   const insets = useSafeAreaInsets()
+  const { compact } = useMetrics()
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
+  // Fixed for as long as the screen is open, so she does not change pose under the reader.
+  const pose = useMemo(() => poseForDay(), [visible])
+  const elfie = compact ? 112 : 150
 
   return (
     <Modal
       visible={visible}
-      transparent
-      animationType="fade"
+      animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onCancel}
     >
-      <Pressable style={styles.scrim} onPress={onCancel} accessibilityLabel={t('notNow')}>
-        {/* Swallows taps so touching the sheet itself does not dismiss it. */}
-        <Pressable
-          style={[styles.sheet, { paddingBottom: 34 + insets.bottom }]}
-          onPress={() => {}}
-          accessibilityRole="none"
+      <View style={styles.screen}>
+        <LinearGradient colors={theme.gradient.inkWelcome} style={StyleSheet.absoluteFill} />
+
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
         >
-          <View style={styles.grabber} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('notNow')}
+            hitSlop={10}
+            style={styles.close}
+            onPress={onCancel}
+          >
+            <Icon name="chevronDown" size={22} colour={theme.color.onInkSecondary} />
+          </Pressable>
 
-          <Text style={[styles.title, { fontFamily: f.title }]}>{t('disclaimerTitle')}</Text>
+          <View style={styles.middle}>
+            <Animated.View entering={FadeInUp.delay(200).duration(400)} style={styles.elfie}>
+              <Mascot mood="idle" pose={pose} size={elfie} />
+            </Animated.View>
 
-          <View style={styles.lines}>
-            {(['disclaimerQuiet', 'disclaimerSilence', 'disclaimerOpen'] as const).map((key) => (
-              <View key={key} style={styles.line}>
-                <View style={styles.bullet}>
-                  <Icon name="check" size={13} colour={theme.color.accentBright} strokeWidth={2.6} />
-                </View>
-                <Body language={language} size={15.5} colour={theme.color.onInkSecondary} style={styles.lineText}>
-                  {t(key)}
-                </Body>
+            <Animated.View entering={FadeInDown.delay(350).duration(400)} style={styles.message}>
+              <Text style={[styles.title, { fontFamily: f.title }]} accessibilityRole="header">
+                {t('disclaimerTitle')}
+              </Text>
+
+              <View style={styles.lines}>
+                {(['disclaimerQuiet', 'disclaimerSilence', 'disclaimerOpen'] as const).map((key) => (
+                  <View key={key} style={styles.line}>
+                    <View style={styles.bullet}>
+                      <Icon name="check" size={13} colour={theme.color.accentBright} strokeWidth={2.6} />
+                    </View>
+                    <Body
+                      language={language}
+                      size={16}
+                      colour={theme.color.onInkSecondary}
+                      style={styles.lineText}
+                    >
+                      {t(key)}
+                    </Body>
+                  </View>
+                ))}
               </View>
-            ))}
+            </Animated.View>
           </View>
 
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: dontShow }}
-            style={styles.remember}
-            onPress={() => setDontShow((v) => !v)}
-          >
-            <View style={[styles.box, dontShow && styles.boxOn]}>
-              {dontShow && <Icon name="check" size={12} colour={theme.color.inkDeep} strokeWidth={3} />}
-            </View>
-            <Text style={[styles.rememberText, { fontFamily: f.ui }]}>{t('disclaimerDontShow')}</Text>
-          </Pressable>
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: dontShow }}
+              style={styles.remember}
+              onPress={() => setDontShow((v) => !v)}
+            >
+              <View style={[styles.box, dontShow && styles.boxOn]}>
+                {dontShow && <Icon name="check" size={12} colour={theme.color.inkDeep} strokeWidth={3} />}
+              </View>
+              <Text style={[styles.rememberText, { fontFamily: f.ui }]}>{t('disclaimerDontShow')}</Text>
+            </Pressable>
 
-          <PrimaryButton
-            language={language}
-            label={t('disclaimerContinue')}
-            arrow
-            glow={false}
-            onPress={() => onContinue(dontShow)}
-          />
-          <Pressable accessibilityRole="button" style={styles.later} onPress={onCancel}>
-            <Text style={[styles.laterText, { fontFamily: f.label }]}>{t('notNow')}</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
+            <PrimaryButton
+              language={language}
+              label={t('disclaimerContinue')}
+              arrow
+              glow={false}
+              onPress={() => onContinue(dontShow)}
+            />
+            <Pressable accessibilityRole="button" style={styles.later} onPress={onCancel}>
+              <Text style={[styles.laterText, { fontFamily: f.label }]}>{t('notNow')}</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
     </Modal>
   )
 }
 
 const styles = themedStyles(() => StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(5,8,2,.6)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: theme.color.inkDeeper,
-    borderTopLeftRadius: theme.radius.sheet,
-    borderTopRightRadius: theme.radius.sheet,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 34,
-    gap: 16,
+  screen: { flex: 1, backgroundColor: theme.color.inkDeeper },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 26,
     width: '100%',
-    maxWidth: 768,
+    maxWidth: 560,
     alignSelf: 'center',
   },
-  grabber: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,.18)',
-    marginBottom: 6,
+  close: {
+    alignSelf: 'flex-start',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,.08)',
   },
-  title: { fontSize: 26, lineHeight: 32, color: theme.color.onInk },
-  lines: { gap: 12 },
+  middle: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 28, paddingVertical: 16 },
+  elfie: { alignItems: 'center' },
+  message: { gap: 20, alignSelf: 'stretch' },
+  title: { fontSize: 30, lineHeight: 37, color: theme.color.onInk, textAlign: 'center' },
+  lines: { gap: 14 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   bullet: {
     width: 22,
     height: 22,
     borderRadius: 11,
     marginTop: 1,
-    backgroundColor: 'rgba(169,200,106,.16)',
+    backgroundColor: tint('rgba(169,200,106,.16)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
   lineText: { flex: 1 },
-  remember: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  actions: { gap: 14 },
+  remember: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4, alignSelf: 'center' },
   box: {
     width: 20,
     height: 20,

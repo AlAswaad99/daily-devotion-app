@@ -87,9 +87,89 @@ async function run(full: boolean): Promise<SyncResult> {
   }
 }
 
-async function flush(): Promise<number> {
-  const items = await pending()
+/** Entities with their own server functions, so `sync_outbox` never has to know about them. */
+const READER_ENTITIES = new Set<string>(['highlight', 'bookmark'])
+
+/** One flush at a time: a debounced `flushSoon` and a full sync must not send the same rows twice. */
+let flushRun: Promise<number> | null = null
+function flush(): Promise<number> {
+  if (flushRun) return flushRun
+  flushRun = doFlush().finally(() => {
+    flushRun = null
+  })
+  return flushRun
+}
+
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * Sends what is queued shortly from now, without a pull — for a change that has just been made
+ * on the phone (a highlight, a bookmark) or a connection that has just come back. Debounced, so
+ * ten highlights in a row are one request, and quiet when there is no network.
+ */
+export function flushSoon(delayMs = 3000): void {
+  if (flushTimer) clearTimeout(flushTimer)
+  flushTimer = setTimeout(() => {
+    flushTimer = null
+    void (async () => {
+      if (!(await isOnline())) return
+      try {
+        await flush()
+      } catch (error) {
+        log.info('sync', 'quick flush did not go through', {
+          message: error instanceof Error ? error.message : String(error),
+        })
+      }
+    })()
+  }, delayMs)
+}
+
+/**
+ * Highlights and bookmarks. A server that has not had the migration yet answers "no such
+ * function"; that is not the rows' fault, so it does not count against them — they wait.
+ */
+async function flushReader(items: Awaited<ReturnType<typeof pending>>): Promise<number> {
   if (items.length === 0) return 0
+  const { data, error } = await supabase.rpc('sync_reader_data', {
+    p_items: items.map((i) => ({
+      client_id: i.client_id,
+      entity: i.entity,
+      op: i.op,
+      payload: i.payload,
+    })),
+  })
+
+  if (error) {
+    const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message)
+    if (missing) log.info('sync', 'reader sync is not on the server yet; keeping the marks queued')
+    else await recordFailure(items.map((i) => i.client_id), error.message)
+    return 0
+  }
+
+  const result = data as { rejected?: Array<{ client_id: string }> }
+  const rejectedIds = (result.rejected ?? []).map((r) => r.client_id).filter(Boolean)
+  await reject(rejectedIds, 'server rejected reader mark')
+  const accepted = items.map((i) => i.client_id).filter((id) => !rejectedIds.includes(id))
+  await remove(accepted)
+  return accepted.length
+}
+
+async function doFlush(): Promise<number> {
+  const all = await pending()
+  if (all.length === 0) return 0
+
+  const readerItems = all.filter((i) => READER_ENTITIES.has(i.entity))
+  const items = all.filter((i) => !READER_ENTITIES.has(i.entity))
+
+  let sentReader = 0
+  try {
+    sentReader = await flushReader(readerItems)
+  } catch (error) {
+    log.info('sync', 'reader marks did not send', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+  if (items.length === 0) return sentReader
 
   log.info('sync', `flushing ${items.length} queued item(s)`)
   const { data, error } = await supabase.rpc('sync_outbox', {
@@ -140,7 +220,7 @@ async function flush(): Promise<number> {
     .filter(Boolean)
   await markSynced(prayed)
 
-  return acceptedIds.length
+  return acceptedIds.length + sentReader
 }
 
 async function pull(full: boolean): Promise<number> {
@@ -181,6 +261,8 @@ async function pull(full: boolean): Promise<number> {
   } else {
     await storePulled((prayer ?? []) as PrayerSessionRow[])
   }
+
+  await pullReaderData()
 
   const payload = data as {
     server_time: string
@@ -338,3 +420,49 @@ const str = (v: unknown): string | null => (v === null || v === undefined ? null
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v))
 const json = (v: unknown): string | null =>
   v === null || v === undefined ? null : JSON.stringify(v)
+
+
+const META_READER_PULL = 'reader_last_pull'
+
+/**
+ * Brings the phone's highlights and bookmarks level with the account's, removals included. It
+ * runs after the flush, so anything made here has already gone up and won or lost on its own
+ * timestamp; whatever the server holds that this phone lacks is added, and whatever it has
+ * removed is removed. A failure is not fatal — it is a gap in a screen, not a broken app — and a
+ * server without the migration simply has nothing to say.
+ */
+async function pullReaderData(): Promise<void> {
+  const since = await getMeta(META_READER_PULL)
+  const { data, error } = await supabase.rpc('pull_reader_data', { p_since: since })
+  if (error) {
+    log.info('sync', 'reader marks did not pull', { message: error.message })
+    return
+  }
+
+  const result = data as {
+    server_time: string
+    highlights: Array<{ book: number; chapter: number; verse: number; deleted: boolean }>
+    bookmarks: Array<{ book: number; chapter: number; deleted: boolean; updated_at: string }>
+  }
+  const db = await getDatabase()
+
+  for (const h of result.highlights ?? []) {
+    if (h.deleted) {
+      await db.runAsync('delete from highlights where book = ? and chapter = ? and verse = ?', h.book, h.chapter, h.verse)
+    } else {
+      await db.runAsync('insert or ignore into highlights (book, chapter, verse) values (?, ?, ?)', h.book, h.chapter, h.verse)
+    }
+  }
+  for (const b of result.bookmarks ?? []) {
+    if (b.deleted) {
+      await db.runAsync('delete from bookmarks where book = ? and chapter = ?', b.book, b.chapter)
+    } else {
+      await db.runAsync(
+        'insert or ignore into bookmarks (book, chapter, created_at) values (?, ?, ?)',
+        b.book, b.chapter, b.updated_at,
+      )
+    }
+  }
+
+  if (result.server_time) await setMeta(META_READER_PULL, result.server_time)
+}

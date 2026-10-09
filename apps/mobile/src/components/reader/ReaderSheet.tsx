@@ -27,7 +27,7 @@ import {
   type SearchHit,
   type Translation,
 } from '../../lib/scripture'
-import { fonts, theme, themedStyles } from '../../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../lib/theme'
 import { Icon } from '../Icon'
 import { Kicker, UiText } from '../ui'
 import { useScheme } from '../../lib/theme-provider'
@@ -481,7 +481,7 @@ const styles = themedStyles(() => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: theme.color.line,
   },
-  bookRowOn: { backgroundColor: 'rgba(94,126,51,.08)' },
+  bookRowOn: { backgroundColor: tint('rgba(94,126,51,.08)') },
   bookName: { fontSize: 14.5, color: theme.color.inkBody, includeFontPadding: false },
   bookNameOn: { color: theme.color.accentDeep },
   bookChevron: { fontSize: 16, color: theme.color.inkFaint },

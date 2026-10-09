@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { supabase } from './supabase'
 import { log } from './log'
 import { requestLadderRefresh } from './local-notifications'
+import { getPreferences, setPreferences } from './notification-prefs'
 
 /**
  * Device registration and per-member preferences.
@@ -150,22 +151,11 @@ export interface KindPreference {
   enabled: boolean
 }
 
-/** Absent means on: a member has to opt out, not in. */
-export async function getPreferences(): Promise<Record<string, boolean>> {
-  const { data } = await supabase.from('notification_prefs').select('kind, enabled')
-  const rows = (data as KindPreference[] | null) ?? []
-  return Object.fromEntries(rows.map((r) => [r.kind, r.enabled]))
-}
+/** Absent means on: a member has to opt out, not in. Read from the phone — see `notification-prefs`. */
+export { getPreferences }
 
 export async function setPreference(kind: NotificationKind, enabled: boolean): Promise<void> {
-  const { data: session } = await supabase.auth.getSession()
-  const userId = session.session?.user.id
-  if (!userId) return
-
-  await supabase
-    .from('notification_prefs')
-    .upsert({ user_id: userId, kind, enabled }, { onConflict: 'user_id,kind' })
-
+  await setPreferences({ [kind]: enabled })
   log.info('notifications', `preference ${kind} -> ${enabled ? 'on' : 'off'}`)
   await requestLadderRefresh()
 }
@@ -179,17 +169,12 @@ export async function setPreference(kind: NotificationKind, enabled: boolean): P
  * off rather than "off except the six you were never shown". Internal kinds are left
  * alone; a member cannot see them, so they should not be able to silence them by
  * accident either.
+ *
+ * It is stored on the phone and the plan is redone at once; the server hears about it
+ * afterwards (`notification-prefs`), so flipping it offline is not a lost tap.
  */
 export async function setAllPreferences(enabled: boolean): Promise<void> {
-  const { data: session } = await supabase.auth.getSession()
-  const userId = session.session?.user.id
-  if (!userId) return
-
-  await supabase.from('notification_prefs').upsert(
-    MEMBER_FACING_KINDS.map((kind) => ({ user_id: userId, kind, enabled })),
-    { onConflict: 'user_id,kind' },
-  )
-
+  await setPreferences(Object.fromEntries(MEMBER_FACING_KINDS.map((kind) => [kind, enabled])))
   log.info('notifications', `all member-facing preferences -> ${enabled ? 'on' : 'off'}`)
   await requestLadderRefresh()
 }

@@ -68,11 +68,21 @@ export function useMascotMoves({
   playful,
   still,
   loopCelebration = false,
+  eyesCovered = false,
+  drive,
 }: {
   mood: Mood
   playful: boolean
   still: boolean
   loopCelebration?: boolean
+  /** Sunglasses or a mask are on: a wink would happen behind them, so it is not picked. */
+  eyesCovered?: boolean
+  /**
+   * Hands a move to something else to perform — the Rive build, whose file has the nine moves in
+   * it. With it, this hook only decides *whether and which* (and for how long it is busy); it
+   * animates nothing itself.
+   */
+  drive?: (key: MoveKey) => void
 }) {
   const mx = useSharedValue(0)
   const my = useSharedValue(0)
@@ -83,6 +93,7 @@ export function useMascotMoves({
   const winkLid = useSharedValue(0)
   const press = useSharedValue(0)
 
+  const skip: readonly MoveKey[] = eyesCovered ? ['wink'] : []
   const busy = useRef(false)
   const lastMove = useRef<MoveKey | null>(null)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -94,21 +105,25 @@ export function useMascotMoves({
       lastMove.current = key
       busy.current = true
 
-      mx.value = track(spec.frames, 'tx', spec.ms, spec.iter)
-      my.value = track(spec.frames, 'ty', spec.ms, spec.iter)
-      msx.value = track(spec.frames, 'sx', spec.ms, spec.iter)
-      msy.value = track(spec.frames, 'sy', spec.ms, spec.iter)
-      mrot.value = track(spec.frames, 'rot', spec.ms, spec.iter)
-      mry.value = track(spec.frames, 'ry', spec.ms, spec.iter)
+      if (drive) {
+        drive(key)
+      } else {
+        mx.value = track(spec.frames, 'tx', spec.ms, spec.iter)
+        my.value = track(spec.frames, 'ty', spec.ms, spec.iter)
+        msx.value = track(spec.frames, 'sx', spec.ms, spec.iter)
+        msy.value = track(spec.frames, 'sy', spec.ms, spec.iter)
+        mrot.value = track(spec.frames, 'rot', spec.ms, spec.iter)
+        mry.value = track(spec.frames, 'ry', spec.ms, spec.iter)
 
-      if (key === 'wink') {
-        /* `mWinkLid`: shut from 35% to 65%, open either side. */
-        winkLid.value = withSequence(
-          withTiming(0, { duration: spec.ms * 0.2 }),
-          withTiming(1, { duration: spec.ms * 0.15, easing: Easing.out(Easing.quad) }),
-          withTiming(1, { duration: spec.ms * 0.3 }),
-          withTiming(0, { duration: spec.ms * 0.15, easing: Easing.in(Easing.quad) }),
-        )
+        if (key === 'wink') {
+          /* `mWinkLid`: shut from 35% to 65%, open either side. */
+          winkLid.value = withSequence(
+            withTiming(0, { duration: spec.ms * 0.2 }),
+            withTiming(1, { duration: spec.ms * 0.15, easing: Easing.out(Easing.quad) }),
+            withTiming(1, { duration: spec.ms * 0.3 }),
+            withTiming(0, { duration: spec.ms * 0.15, easing: Easing.in(Easing.quad) }),
+          )
+        }
       }
 
       if (endTimer.current) clearTimeout(endTimer.current)
@@ -116,7 +131,7 @@ export function useMascotMoves({
         busy.current = false
       }, spec.ms * spec.iter + 150)
     },
-    [mx, my, msx, msy, mrot, mry, winkLid],
+    [mx, my, msx, msy, mrot, mry, winkLid, drive],
   )
 
   /*
@@ -146,15 +161,15 @@ export function useMascotMoves({
   /* A tap mid-move is ignored, and so is one while the mascot is sad. */
   const tap = useCallback(() => {
     if (!canPlayMove({ mood, playful, still, busy: busy.current })) return
-    play(pickMove(lastMove.current))
-  }, [mood, playful, still, play])
+    play(pickMove(lastMove.current, Math.random, skip))
+  }, [mood, playful, still, play, eyesCovered])
 
   /* Idle moves every 10–20 s, and only where the character is at home and cheerful. */
   useEffect(() => {
     if (!playful || still || mood === 'sad' || mood === 'celebrating') return
     const schedule = () => {
       idleTimer.current = setTimeout(() => {
-        if (canPlayMove({ mood, playful, still, busy: busy.current })) play(pickMove(lastMove.current))
+        if (canPlayMove({ mood, playful, still, busy: busy.current })) play(pickMove(lastMove.current, Math.random, skip))
         schedule()
       }, nextIdleDelay())
     }
@@ -162,7 +177,7 @@ export function useMascotMoves({
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current)
     }
-  }, [playful, still, mood, play])
+  }, [playful, still, mood, play, eyesCovered])
 
   useEffect(
     () => () => {

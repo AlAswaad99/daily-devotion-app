@@ -186,9 +186,16 @@ export function canPlayMove(state: {
   return state.mood !== 'sad' && state.mood !== 'celebrating'
 }
 
-/** A random move other than the one that just played. `random` is injected for tests. */
-export function pickMove(last: MoveKey | null, random: () => number = Math.random): MoveKey {
-  const pool = MOVE_KEYS.filter((key) => key !== last)
+/**
+ * A random move other than the one that just played, and other than any in `skip` (the wink,
+ * while her eyes are behind an accessory). `random` is injected for tests.
+ */
+export function pickMove(
+  last: MoveKey | null,
+  random: () => number = Math.random,
+  skip: readonly MoveKey[] = [],
+): MoveKey {
+  const pool = MOVE_KEYS.filter((key) => key !== last && !skip.includes(key))
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!
 }
 

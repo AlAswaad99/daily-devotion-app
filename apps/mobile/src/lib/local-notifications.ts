@@ -11,6 +11,7 @@ import {
   type LadderKind, type LadderTemplate,
 } from './local-ladder'
 import { supabase } from './supabase'
+import { getPreferences } from './notification-prefs'
 
 /**
  * Schedules the ladder on the phone itself.
@@ -30,7 +31,6 @@ import { supabase } from './supabase'
  */
 
 const CHANNEL = 'ladder'
-const PREFS_KEY = 'abide.ladder.prefs'
 const TEMPLATES_KEY = 'abide.ladder.templates'
 /** Wording and switches are re-fetched at most this often; a plan does not need the network. */
 const REFRESH_AFTER_MS = 60 * 60 * 1000
@@ -52,19 +52,13 @@ async function readCache<T>(key: string): Promise<Cached<T> | null> {
 const writeCache = <T>(key: string, value: T) =>
   AsyncStorage.setItem(key, JSON.stringify({ at: Date.now(), value } satisfies Cached<T>)).catch(() => {})
 
-/** The member's own switches. Absent means on, as everywhere else. */
+/** The member's own switches, from the phone. Absent means on, as everywhere else. */
 async function loadMemberSwitches(): Promise<Partial<Record<LadderKind, boolean>>> {
-  const cached = await readCache<Partial<Record<LadderKind, boolean>>>(PREFS_KEY)
-  if (cached && Date.now() - cached.at < REFRESH_AFTER_MS) return cached.value
-
-  const { data, error } = await supabase.from('notification_prefs').select('kind, enabled')
-  if (error || !data) return cached?.value ?? {}
-
+  const prefs = await getPreferences()
   const value: Partial<Record<LadderKind, boolean>> = {}
-  for (const row of data as { kind: string; enabled: boolean }[]) {
-    if ((LADDER_KINDS as readonly string[]).includes(row.kind)) value[row.kind as LadderKind] = row.enabled
+  for (const [kind, enabled] of Object.entries(prefs)) {
+    if ((LADDER_KINDS as readonly string[]).includes(kind)) value[kind as LadderKind] = enabled
   }
-  void writeCache(PREFS_KEY, value)
   return value
 }
 
@@ -90,7 +84,7 @@ async function loadTemplates(): Promise<Record<LadderKind, LadderTemplate>> {
 
 /** Forget the cached switches and wording, so the next plan asks again. */
 export async function invalidateLadderCache(): Promise<void> {
-  await AsyncStorage.multiRemove([PREFS_KEY, TEMPLATES_KEY]).catch(() => {})
+  await AsyncStorage.removeItem(TEMPLATES_KEY).catch(() => {})
 }
 
 let chain: Promise<void> = Promise.resolve()

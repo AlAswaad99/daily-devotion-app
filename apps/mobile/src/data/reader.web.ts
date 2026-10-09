@@ -86,3 +86,6 @@ export async function readerFontScale(): Promise<number> {
 export async function setReaderFontScale(scale: number): Promise<void> {
   await setMeta(FONT_KEY, String(Math.min(Math.max(scale, 0.9), 1.6)))
 }
+
+/** Native-only: the web reader keeps its marks in this browser, so there is nothing to queue. */
+export async function queueExistingMarks(): Promise<void> {}

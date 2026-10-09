@@ -10,7 +10,7 @@ import { useEffect } from 'react'
 import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
 import { lineHeightFor } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 import { useMetrics } from '../lib/responsive'
 
 /**
@@ -464,7 +464,7 @@ const styles = themedStyles(() => StyleSheet.create({
     borderColor: theme.color.line,
   },
   inkCard: {
-    backgroundColor: 'rgba(13,18,7,.92)',
+    backgroundColor: tint('rgba(13,18,7,.92)'),
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,.07)',
   },

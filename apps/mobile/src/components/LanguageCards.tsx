@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Language } from '@abide/domain'
 import { UiText } from './ui'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
  * Two cards side by side, each a script tag and its name.
@@ -79,7 +79,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: theme.color.panel,
   },
-  langChipOn: { backgroundColor: 'rgba(169,200,106,.2)' },
+  langChipOn: { backgroundColor: tint('rgba(169,200,106,.2)') },
   langChipText: {
     fontSize: 11,
     lineHeight: 13,

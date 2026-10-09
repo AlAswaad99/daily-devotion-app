@@ -22,7 +22,8 @@ import { lineHeightFor } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
 import { useNavVisibility } from '../../src/lib/nav-visibility'
 import { useProfile } from '../../src/lib/profile'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
+import { useScheme } from '../../src/lib/theme-provider'
 
 /**
  * Focus — a bounded, intentional prayer session.
@@ -49,6 +50,8 @@ const mmss = (seconds: number) => {
 }
 
 export default function Focus() {
+  /* Re-render when the colour theme or scheme changes. */
+  useScheme()
   const { t, language } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -207,7 +210,7 @@ export default function Focus() {
           style={[styles.info, { top: insets.top }]}
           onPress={() => router.push('/focus-history')}
         >
-          <Icon name="info" size={19} colour="#d5e0b5" />
+          <Icon name="info" size={19} colour={tint('#d5e0b5')} />
         </Pressable>
       )}
 
@@ -248,9 +251,9 @@ export default function Focus() {
           <Svg width="100%" height={132} viewBox="0 0 366 132">
             <Defs>
               <LinearGradient id="timer" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#EAF4C0" />
-                <Stop offset="0.55" stopColor="#A9C86A" />
-                <Stop offset="1" stopColor="#5E7E33" />
+                <Stop offset="0" stopColor={tint('#EAF4C0')} />
+                <Stop offset="0.55" stopColor={tint('#A9C86A')} />
+                <Stop offset="1" stopColor={tint('#5E7E33')} />
               </LinearGradient>
             </Defs>
             <SvgText
@@ -355,9 +358,9 @@ export default function Focus() {
             <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
               <Defs>
                 <RNRadialGradient id="play" cx="0.38" cy="0.3" r="0.85">
-                  <Stop offset="0" stopColor="#D9E8A8" />
-                  <Stop offset="0.6" stopColor="#8FB052" />
-                  <Stop offset="1" stopColor="#5E7E33" />
+                  <Stop offset="0" stopColor={tint('#D9E8A8')} />
+                  <Stop offset="0.6" stopColor={tint('#8FB052')} />
+                  <Stop offset="1" stopColor={tint('#5E7E33')} />
                 </RNRadialGradient>
               </Defs>
               <Circle cx="42" cy="42" r="42" fill="url(#play)" />
@@ -447,7 +450,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
     zIndex: 5,
   },
-  closeGlyph: { fontSize: 20, lineHeight: 23, color: '#d5e0b5' },
+  closeGlyph: { fontSize: 20, lineHeight: 23, color: tint('#d5e0b5') },
   info: {
     position: 'absolute',
     right: 22,
@@ -493,10 +496,10 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 30,
     borderWidth: 1,
-    borderColor: 'rgba(169,200,106,.4)',
+    borderColor: tint('rgba(169,200,106,.4)'),
     backgroundColor: 'rgba(255,255,255,.05)',
   },
-  presetOn: { backgroundColor: 'rgba(169,200,106,.22)' },
+  presetOn: { backgroundColor: tint('rgba(169,200,106,.22)') },
   presetAdd: { borderStyle: 'dashed', backgroundColor: 'transparent', paddingHorizontal: 16 },
   presetAddGlyph: { fontSize: 17, lineHeight: 20 },
   presetText: { fontSize: 14, color: theme.color.navIdle },
@@ -511,7 +514,7 @@ const styles = themedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sideGlyph: { fontSize: 18, lineHeight: 21, color: '#d5e0b5' },
+  sideGlyph: { fontSize: 18, lineHeight: 21, color: tint('#d5e0b5') },
   play: {
     width: 84,
     height: 84,
@@ -522,7 +525,7 @@ const styles = themedStyles(() => StyleSheet.create({
     ...theme.shadow.cta,
   },
   playFill: { ...StyleSheet.absoluteFillObject, backgroundColor: theme.color.accentMid },
-  playGlyph: { fontSize: 26, lineHeight: 30, color: '#1a230c' },
+  playGlyph: { fontSize: 26, lineHeight: 30, color: tint('#1a230c') },
 
   card: {
     alignSelf: 'stretch',

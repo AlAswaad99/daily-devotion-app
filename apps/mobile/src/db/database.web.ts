@@ -32,6 +32,9 @@ export async function clearLocalData(): Promise<void> {
     localStorage.removeItem(PREFIX + META_LAST_PULL)
     localStorage.removeItem(PREFIX + META_STREAK)
     localStorage.removeItem(PREFIX + 'profile')
+    for (const key of ['profile.pending', 'notif.prefs', 'notif.prefs.pending']) {
+      localStorage.removeItem(PREFIX + key)
+    }
   } catch {
     // Nothing to clean up if storage is unavailable.
   }

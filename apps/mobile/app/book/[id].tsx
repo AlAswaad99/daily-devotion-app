@@ -13,7 +13,7 @@ import { Icon } from '../../src/components/Icon'
 import {
   Kicker, ProgressBar, RiseFade, ScreenHeader, Subtitle, Title, UiText,
 } from '../../src/components/ui'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
 
 /**
@@ -225,7 +225,7 @@ const styles = themedStyles(() => StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(169,200,106,.18)',
+    backgroundColor: tint('rgba(169,200,106,.18)'),
     alignItems: 'center',
     justifyContent: 'center',
   },

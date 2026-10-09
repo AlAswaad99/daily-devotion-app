@@ -5,7 +5,7 @@ import {
   type Language,
 } from '@abide/domain'
 import { translate } from '../lib/i18n'
-import { fonts, theme, themedStyles } from '../lib/theme'
+import { fonts, theme, themedStyles, tint } from '../lib/theme'
 
 /**
  * The month grid, on the Ethiopian calendar.
@@ -267,7 +267,7 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
   },
   navGlyph: { fontSize: 18, lineHeight: 21, color: theme.color.accentBright },
-  navGlyphOff: { color: '#4a5640' },
+  navGlyphOff: { color: tint('#4a5640') },
 
   heads: { flexDirection: 'row', marginBottom: 2 },
   head: {
@@ -291,7 +291,7 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: 1,
   },
   cellToday: {
-    backgroundColor: 'rgba(169,200,106,.16)',
+    backgroundColor: tint('rgba(169,200,106,.16)'),
     borderWidth: 1.5,
     borderColor: theme.color.accentBright,
   },

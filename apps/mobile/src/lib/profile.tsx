@@ -2,7 +2,8 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react'
 import { AppState } from 'react-native'
-import type { Language, PartOfDay, StreakSummary } from '@abide/domain'
+import * as Network from 'expo-network'
+import { fromSqlTime, partOfDayForMinute, type Language, type PartOfDay, type StreakSummary } from '@abide/domain'
 import { supabase } from './supabase'
 import { useSession } from './session'
 import { translate, type StringKey } from './i18n'
@@ -10,7 +11,10 @@ import { log } from './log'
 import { clearLocalData, getMeta, setMeta, META_TODAY } from '../db/database'
 import { localStreak, ministryToday } from '../data/repository'
 import { pendingCount } from '../sync/outbox'
-import { syncNow } from '../sync/sync'
+import { flushSoon, isOnline, syncNow } from '../sync/sync'
+import { isServerRefusal, REQUEST_TIMEOUT_MS, serial, settle, timeoutSignal, withPending } from './offline'
+import { flushPreferences } from './notification-prefs'
+import { queueExistingMarks } from '../data/reader'
 import { registerForPushNotifications } from './notifications'
 import { clearLocalLadder, onLadderRefreshRequested, rescheduleLocalLadder } from './local-notifications'
 import { useAudit } from './audit'
@@ -28,8 +32,19 @@ export interface ProfileRow {
   role: 'user' | 'admin'
 }
 
+/** The fields a member edits. `part_of_day` is derived from the reminder time, here and on the server. */
+export type ProfileEdit = Partial<
+  Pick<ProfileRow, 'display_name' | 'ui_language' | 'reader_language' | 'reminder_at' | 'reminder_duration_min'>
+>
+
 interface ProfileValue {
   profile: ProfileRow | null
+  /**
+   * Changes a setting. It is applied to the screen and to the phone's copy at once and sent to the
+   * server afterwards — offline, it waits and goes when there is a connection. Nothing here awaits
+   * the network.
+   */
+  updateProfile: (values: ProfileEdit) => void
   /** Computed locally so it is correct with no network; the server's value wins on sync. */
   streak: StreakSummary | null
   loading: boolean
@@ -46,6 +61,14 @@ interface ProfileValue {
 const ProfileContext = createContext<ProfileValue | null>(null)
 
 const PROFILE_CACHE = 'profile'
+/** Edits made here that the server has not acknowledged yet, laid over whatever it says. */
+const PROFILE_PENDING = 'profile.pending'
+
+const PROFILE_COLUMNS =
+  'id, display_name, ui_language, reader_language, part_of_day, reminder_at, reminder_duration_min, joined_on, role'
+
+/** The part of the day a reminder time falls in, for the derived `part_of_day`. */
+const partFor = (sqlTime: string): PartOfDay => partOfDayForMinute(fromSqlTime(sqlTime))
 
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const { session, loading: sessionLoading } = useSession()
@@ -58,53 +81,205 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [planVersion, setPlanVersion] = useState(0)
   const audit = useAudit()
 
-  /** Recompute everything the UI shows from local rows only. */
+  const profileRef = useRef<ProfileRow | null>(null)
+  const applyProfile = useCallback((next: ProfileRow | null) => {
+    profileRef.current = next
+    setProfile(next)
+  }, [])
+
+  /* Storage of the cached profile and its pending patch, one write at a time and in order. */
+  const storage = useRef<ReturnType<typeof serial> | null>(null)
+  if (storage.current === null) storage.current = serial()
+  const stored = storage.current
+
+  const readPending = useCallback(async (): Promise<Record<string, unknown> | null> => {
+    const raw = await getMeta(PROFILE_PENDING)
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : null
+  }, [])
+  const writePending = useCallback(
+    (patch: Record<string, unknown> | null) =>
+      setMeta(PROFILE_PENDING, patch ? JSON.stringify(patch) : ''),
+    [],
+  )
+
+  /**
+   * Sends the pending edits, if any and if there is a connection. A refusal from the server drops
+   * them (they would be refused again); anything else — no network, a timeout, a bad moment — keeps
+   * them for the next try. The network call is outside the storage queue, so an edit made while it
+   * is in flight is stored at once rather than waiting for the answer.
+   */
+  const pushing = useRef(false)
+  const pushPending = useCallback(async (): Promise<void> => {
+    if (pushing.current) return
+    pushing.current = true
+    try {
+      for (;;) {
+        const id = profileRef.current?.id
+        const sent = await stored(readPending)
+        if (!id || !sent) return
+        if (!(await isOnline())) return
+
+        const timer = timeoutSignal(REQUEST_TIMEOUT_MS)
+        let failure: { message?: string; code?: string } | null = null
+        try {
+          const { error } = await supabase.from('profiles').update(sent).eq('id', id).abortSignal(timer.signal)
+          failure = error
+        } catch (cause) {
+          failure = { message: cause instanceof Error ? cause.message : String(cause) }
+        } finally {
+          timer.clear()
+        }
+
+        if (failure && !isServerRefusal(failure)) {
+          log.info('profile', 'edit kept for later', { message: failure.message })
+          return
+        }
+        if (failure) log.info('profile', 'server refused an edit; dropping it', { message: failure.message })
+
+        // Trim what was delivered (or refused); anything edited meanwhile stays, and goes next.
+        const left = await stored(async () => {
+          const now = await readPending()
+          const remaining = now ? settle(now, sent) : null
+          await writePending(remaining)
+          return remaining
+        })
+        if (!left) return
+      }
+    } finally {
+      pushing.current = false
+    }
+  }, [readPending, stored, writePending])
+
+  const updateProfile = useCallback(
+    (values: ProfileEdit) => {
+      const current = profileRef.current
+      if (!current) return
+      const next: ProfileRow = {
+        ...current,
+        ...values,
+        ...(values.reminder_at ? { part_of_day: partFor(values.reminder_at) } : {}),
+      }
+      // The screen and the phone's copy first; the server hears about it afterwards.
+      applyProfile(next)
+      void stored(async () => {
+        await setMeta(PROFILE_CACHE, JSON.stringify(next))
+        await writePending({ ...((await readPending()) ?? {}), ...values })
+      }).then(() => pushPending())
+      setPlanVersion((v) => v + 1)
+    },
+    [applyProfile, pushPending, readPending, stored, writePending],
+  )
+
+  /**
+   * The server's version of the profile, merged under this phone's pending edits. It runs in the
+   * background and at most every 20 seconds: the screen never waits for it, and a stale or slow
+   * answer can neither delay a change nor undo one.
+   */
+  const lastReconcile = useRef(0)
+  const reconciling = useRef(false)
+  const reconcile = useCallback(
+    async (userId: string, force = false) => {
+      if (reconciling.current) return
+      if (!force && Date.now() - lastReconcile.current < 20_000) return
+      reconciling.current = true
+      try {
+        await pushPending()
+        // Edits still owed *before* the read: if one is delivered while the read is in flight, the
+        // answer may predate it, and it has to be laid over the answer all the same.
+        const owedBefore = await stored(readPending)
+        const timer = timeoutSignal(REQUEST_TIMEOUT_MS)
+        let data: ProfileRow | null = null
+        try {
+          const result = await supabase
+            .from('profiles')
+            .select(PROFILE_COLUMNS)
+            .eq('id', userId)
+            .abortSignal(timer.signal)
+            .maybeSingle()
+          if (result.error) {
+            log.info('profile', 'could not refresh profile; using cache', { message: result.error.message })
+          } else {
+            data = result.data as ProfileRow | null
+          }
+        } catch (cause) {
+          log.info('profile', 'could not refresh profile; using cache', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          })
+        } finally {
+          timer.clear()
+        }
+        if (!data) return
+        lastReconcile.current = Date.now()
+        const merged = await stored(async () => {
+          const result = withPending(withPending(data as ProfileRow, owedBefore), await readPending())
+          await setMeta(PROFILE_CACHE, JSON.stringify(result))
+          return result
+        })
+        applyProfile(merged)
+      } finally {
+        reconciling.current = false
+      }
+    },
+    [applyProfile, pushPending, readPending, stored],
+  )
+
+  /**
+   * Recompute everything the UI shows from local rows only.
+   *
+   * It never waits for the network: the cached profile is on screen at once and the server's copy
+   * is fetched afterwards (`reconcile`). The one exception is a fresh install with nothing cached,
+   * which has nothing to show until the server answers, and so retries a few times first.
+   */
   const refresh = useCallback(async () => {
     if (!session) {
-      setProfile(null)
+      applyProfile(null)
       setStreak(null)
       setLoading(false)
       return
     }
 
-    // The profile is small and changes rarely, so it is cached locally too —
-    // otherwise a cold start with no network would bounce the user to onboarding.
-    const cached = await getMeta(PROFILE_CACHE)
-    let current: ProfileRow | null = cached ? (JSON.parse(cached) as ProfileRow) : null
-    if (current) setProfile(current)
+    const [cached, pending] = await Promise.all([getMeta(PROFILE_CACHE), stored(readPending)])
+    let current: ProfileRow | null = cached
+      ? withPending(JSON.parse(cached) as ProfileRow, pending)
+      : null
+    if (current) applyProfile(current)
 
-    const fetchProfile = () =>
-      supabase
-        .from('profiles')
-        .select('id, display_name, ui_language, reader_language, part_of_day, reminder_at, reminder_duration_min, joined_on, role')
-        .eq('id', session.user.id)
-        .maybeSingle()
-
-    let { data, error } = await fetchProfile()
-
-    // A fresh install has no cache to fall back on, so a transient failure right
-    // here — a network blip, or the auth context not being fully warm the instant
-    // after verifyOtp resolves — must not be read as "this member has no profile"
-    // and sent to onboarding, which would try to create a second one on top of
-    // the real one. An existing profile is never actually absent, only
-    // temporarily unreachable, so this is retried a few times before giving up.
-    if (error && !current) {
-      for (const delayMs of [400, 900, 1500]) {
-        log.info('profile', 'profile fetch failed with nothing cached; retrying', {
-          message: error.message,
-        })
-        await new Promise((resolve) => setTimeout(resolve, delayMs))
-        ;({ data, error } = await fetchProfile())
-        if (!error) break
+    if (!current) {
+      // A fresh install has no cache to fall back on, so a transient failure right here — a network
+      // blip, or the auth context not being fully warm the instant after verifyOtp resolves — must
+      // not be read as "this member has no profile" and sent to onboarding, which would try to
+      // create a second one on top of the real one. An existing profile is never actually absent,
+      // only temporarily unreachable, so this is retried a few times before giving up.
+      for (const delayMs of [0, 400, 900, 1500]) {
+        if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
+        const timer = timeoutSignal(REQUEST_TIMEOUT_MS)
+        try {
+          const { data, error } = await supabase
+            .from('profiles')
+            .select(PROFILE_COLUMNS)
+            .eq('id', session.user.id)
+            .abortSignal(timer.signal)
+            .maybeSingle()
+          if (!error) {
+            if (data) {
+              current = data as ProfileRow
+              applyProfile(current)
+              await setMeta(PROFILE_CACHE, JSON.stringify(current))
+              lastReconcile.current = Date.now()
+            }
+            break
+          }
+          log.info('profile', 'profile fetch failed with nothing cached; retrying', {
+            message: error.message,
+          })
+        } catch (cause) {
+          log.info('profile', 'profile fetch threw with nothing cached; retrying', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          })
+        } finally {
+          timer.clear()
+        }
       }
-    }
-
-    if (!error && data) {
-      current = data as ProfileRow
-      setProfile(current)
-      await setMeta(PROFILE_CACHE, JSON.stringify(current))
-    } else if (error) {
-      log.info('profile', 'could not refresh profile; using cache', { message: error.message })
     }
 
     const cachedToday = await ministryToday()
@@ -114,9 +289,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setQueued(await pendingCount())
     setLoading(false)
     setPlanVersion((v) => v + 1)
-  }, [session])
+
+    if (current) void reconcile(session.user.id)
+  }, [session, applyProfile, reconcile, readPending, stored])
 
   const sync = useCallback(async (options: { force?: boolean; full?: boolean } = {}) => {
+    // What this phone owes the server goes first, so a pull cannot hand back an older answer.
+    await Promise.all([pushPending(), flushPreferences()])
     const result = await syncNow(options)
     log.info('profile', 'sync finished', result)
     if (result.today) {
@@ -124,12 +303,16 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setToday(result.today)
     }
     await refresh()
-  }, [refresh])
+  }, [refresh, pushPending])
 
   useEffect(() => {
     void (async () => {
       await refresh()
-      if (session) await sync({ force: true })
+      if (session) {
+        // Highlights and bookmarks made before they synced go up once, with the first sync.
+        await queueExistingMarks().catch(() => {})
+        await sync({ force: true })
+      }
     })()
     // `sync` depends on `refresh`, which depends on the session; running on session
     // change is the intent.
@@ -172,6 +355,25 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove()
   }, [session, sync])
 
+  // When the connection comes back, whatever was made offline is sent without waiting for the
+  // next foreground: pending settings, notification switches, and the queued reader marks.
+  useEffect(() => {
+    if (!session) return
+    let subscription: { remove: () => void } | null = null
+    try {
+      subscription = Network.addNetworkStateListener((state) => {
+        if (state.isConnected && state.isInternetReachable !== false) {
+          void pushPending()
+          void flushPreferences()
+          flushSoon(1500)
+        }
+      })
+    } catch {
+      // No listener on this platform: the foreground sync still delivers.
+    }
+    return () => subscription?.remove()
+  }, [session, pushPending])
+
   // Signing out must not leave one person's reading history for the next. This
   // watches for an actual *change* of user: on a cold start the session is null
   // until it has been restored, and clearing then would wipe the offline cache
@@ -199,6 +401,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<ProfileValue>(
     () => ({
       profile,
+      updateProfile,
       streak: shownStreak,
       loading,
       today,
@@ -208,7 +411,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       language,
       t: (key, vars) => translate(key, language, vars),
     }),
-    [profile, shownStreak, loading, today, queued, refresh, sync, language],
+    [profile, updateProfile, shownStreak, loading, today, queued, refresh, sync, language],
   )
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>

@@ -38,6 +38,21 @@ const strings = {
     am: 'እዚህ የቆየኸው {seconds} ሰከንድ ነው። ለማንኛውም እንደተጠናቀቀ ማድረግ ትችላለህ።',
   },
   markDone: { en: 'Mark it done', am: 'እንደተጠናቀቀ አድርግ' },
+
+  /* Elfie is the mascot — a girl, and the voice of these two cards. */
+  elfieEarlyTitle: { en: 'Finished already?', am: 'ፈጥነህ ጨርሰሃል?' },
+  elfieEarlyBody: {
+    en: "You've been here {seconds} seconds, and Elfie thinks there may be more waiting for you in today's reading. Stay a little longer, or finish if you're done.",
+    am: 'እዚህ የቆየኸው {seconds} ሰከንድ ነው፤ ኤልፊ በዛሬው ንባብ ውስጥ የሚጠብቅህ ተጨማሪ ነገር ያለ ይመስላታል። ትንሽ ቆይ፣ ወይም ጨርሰህ ከሆነ ጨርስ።',
+  },
+  elfieStay: { en: 'Keep reading', am: 'ማንበብ ቀጥል' },
+  elfieFinishAnyway: { en: 'Finish anyway', am: 'ለማንኛውም ጨርስ' },
+  elfieDoneTitle: { en: 'Well done!', am: 'ጥሩ ሰርተሃል!' },
+  elfieDoneBody: {
+    en: "That's today's devotion finished. Elfie will be here tomorrow.",
+    am: 'የዛሬው ጥሞና ተጠናቋል። ኤልፊ ነገ እዚህ ትጠብቅሃለች።',
+  },
+  elfieDoneContinue: { en: 'Continue', am: 'ቀጥል' },
   keepReading: { en: 'Keep reading', am: 'ማንበብ ቀጥል' },
 
   streak: { en: 'Streak', am: 'ተከታታይ' },
@@ -106,6 +121,14 @@ const strings = {
     am: '{count} በዚህ ስልክ ተቀምጧል፣ ግንኙነት እየጠበቀ ነው',
   },
   offline: { en: 'Offline', am: 'ከመስመር ውጭ' },
+  repairNeedsConnection: {
+    en: 'Repairing a missed day needs a connection, because the repair is counted on the server. It will be offered again when you are back online.',
+    am: 'ያመለጠን ቀን መጠገን ግንኙነት ያስፈልገዋል፣ ምክንያቱም ጥገናው በአገልጋዩ ላይ ይቆጠራል። እንደገና ስትገናኝ ይቀርባል።',
+  },
+  repairCouldNotReach: {
+    en: 'Could not reach the server. Nothing was changed — try again when you have a connection.',
+    am: 'አገልጋዩን ማግኘት አልተቻለም። ምንም አልተለወጠም — ግንኙነት ሲኖርህ እንደገና ሞክር።',
+  },
   notSyncedYet: { en: 'Not synced yet', am: 'ገና አልተመሳሰለም' },
   notSyncedYetBody: {
     en: "This phone has not reached the server yet, so it does not know what today's devotion is.",
@@ -366,6 +389,14 @@ const strings = {
   filterSeries: { en: 'Series', am: 'ተከታታይ' },
   prayNow: { en: 'Pray now', am: 'አሁን ጸልይ' },
   sectionAppearance: { en: 'APPEARANCE', am: 'መልክ' },
+  paletteLabel: { en: 'COLOUR THEME', am: 'የቀለም ገጽታ' },
+  paletteOlive: { en: 'Olive', am: 'ወይራ' },
+  paletteOcean: { en: 'Ocean', am: 'ውቅያኖስ' },
+  paletteTeal: { en: 'Teal', am: 'ቲል' },
+  palettePlum: { en: 'Plum', am: 'ሐምራዊ' },
+  paletteRose: { en: 'Rose', am: 'ሮዝ' },
+  paletteClay: { en: 'Clay', am: 'ሸክላ' },
+  paletteGraphite: { en: 'Graphite', am: 'ግራፋይት' },
   schemeSystem: { en: 'Auto', am: 'ራስ-ሰር' },
   schemeLight: { en: 'Light', am: 'ብርሃን' },
   schemeDark: { en: 'Dark', am: 'ጨለማ' },

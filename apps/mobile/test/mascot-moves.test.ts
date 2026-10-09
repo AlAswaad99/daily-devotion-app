@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { accessoryForPart, poseForDay, visibleAccessory } from '../src/lib/mascot-accessory'
 import {
   IDLE_MOVE_MS,
   MOVES,
@@ -92,5 +93,44 @@ describe('choosing a move', () => {
     expect(nextIdleDelay(() => 0)).toBe(IDLE_MOVE_MS.min)
     expect(nextIdleDelay(() => 1)).toBe(IDLE_MOVE_MS.max)
     expect(IDLE_MOVE_MS).toEqual({ min: 10_000, max: 20_000 })
+  })
+})
+
+describe('when her eyes are covered', () => {
+  it('never picks the wink, which would happen behind the lens', () => {
+    for (const last of [null, ...MOVE_KEYS]) {
+      for (let i = 0; i < 20; i++) {
+        expect(pickMove(last, () => i / 20, ['wink'])).not.toBe('wink')
+      }
+    }
+  })
+})
+
+describe('accessories', () => {
+  it('follows the sky: sunglasses by day, a mask at night, nothing at dusk', () => {
+    expect(accessoryForPart('morning')).toBe('sunglasses')
+    expect(accessoryForPart('afternoon')).toBe('sunglasses')
+    expect(accessoryForPart('evening')).toBeNull()
+    expect(accessoryForPart('night')).toBe('mask')
+  })
+
+  it('leaves a sad mascot bare, so the face can say what it says', () => {
+    expect(visibleAccessory('sunglasses', 'sad')).toBeNull()
+    expect(visibleAccessory('mask', 'sad')).toBeNull()
+    for (const mood of ['idle', 'waiting', 'pleased', 'celebrating'] as Mood[]) {
+      expect(visibleAccessory('sunglasses', mood)).toBe('sunglasses')
+    }
+    expect(visibleAccessory(null, 'idle')).toBeNull()
+  })
+})
+
+describe('the set-apart pose', () => {
+  const DAY = 86_400_000
+  it('alternates by calendar day and holds all day', () => {
+    const today = poseForDay(1000 * DAY + 3_600_000)
+    expect(poseForDay(1000 * DAY + 80_000_000)).toBe(today)
+    expect(poseForDay(1001 * DAY)).not.toBe(today)
+    expect(poseForDay(1002 * DAY)).toBe(today)
+    expect(new Set([poseForDay(0), poseForDay(DAY)])).toEqual(new Set(['reading', 'praying']))
   })
 })

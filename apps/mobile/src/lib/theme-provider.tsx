@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useColorScheme } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { setActiveScheme, type ColorScheme } from './theme'
+import { setActivePalette, setActiveScheme, type ColorScheme } from './theme'
+import { DEFAULT_PALETTE, isPaletteId, type PaletteId } from './theme-palettes'
 
 /**
  * The member's colour-scheme choice for the paper (reading) screens.
@@ -14,12 +15,16 @@ import { setActiveScheme, type ColorScheme } from './theme'
 export type SchemePreference = 'system' | 'light' | 'dark'
 
 const STORAGE_KEY = 'abide.scheme'
+const PALETTE_KEY = 'abide.palette'
 
 interface ThemeValue {
   /** What the member chose. */
   preference: SchemePreference
   /** What is actually showing. */
   scheme: ColorScheme
+  /** The colour theme: the olive the app was drawn in, or another hue. */
+  palette: PaletteId
+  setPalette: (next: PaletteId) => void
   setPreference: (next: SchemePreference) => void
   /** Flip between light and dark from wherever it is now — the header buttons. */
   toggle: () => void
@@ -28,6 +33,8 @@ interface ThemeValue {
 const ThemeContext = createContext<ThemeValue>({
   preference: 'system',
   scheme: 'light',
+  palette: DEFAULT_PALETTE,
+  setPalette: () => {},
   setPreference: () => {},
   toggle: () => {},
 })
@@ -35,15 +42,19 @@ const ThemeContext = createContext<ThemeValue>({
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const system = useColorScheme()
   const [preference, setPreferenceState] = useState<SchemePreference>('system')
+  const [palette, setPaletteState] = useState<PaletteId>(DEFAULT_PALETTE)
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY)
-        if (!cancelled && (stored === 'light' || stored === 'dark' || stored === 'system')) {
-          setPreferenceState(stored)
-        }
+        const [stored, storedPalette] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          AsyncStorage.getItem(PALETTE_KEY),
+        ])
+        if (cancelled) return
+        if (stored === 'light' || stored === 'dark' || stored === 'system') setPreferenceState(stored)
+        if (isPaletteId(storedPalette)) setPaletteState(storedPalette)
       } catch {
         // Storage unavailable: stay on "system", which is a fine answer.
       }
@@ -62,10 +73,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
    * runs — an effect would paint one frame in the old scheme on every switch.
    */
   setActiveScheme(scheme)
+  setActivePalette(palette)
 
   const setPreference = useCallback((next: SchemePreference) => {
     setPreferenceState(next)
     void AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {})
+  }, [])
+
+  const setPalette = useCallback((next: PaletteId) => {
+    setPaletteState(next)
+    void AsyncStorage.setItem(PALETTE_KEY, next).catch(() => {})
   }, [])
 
   const toggle = useCallback(
@@ -74,8 +91,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ preference, scheme, setPreference, toggle }),
-    [preference, scheme, setPreference, toggle],
+    () => ({ preference, scheme, palette, setPalette, setPreference, toggle }),
+    [preference, scheme, palette, setPalette, setPreference, toggle],
   )
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

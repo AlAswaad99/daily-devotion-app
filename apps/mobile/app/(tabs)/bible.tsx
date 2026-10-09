@@ -3,6 +3,7 @@ import {
   ActivityIndicator, BackHandler, FlatList, Platform, Pressable, StyleSheet, Text, View,
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { useProfile } from '../../src/lib/profile'
@@ -14,7 +15,7 @@ import { Icon } from '../../src/components/Icon'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
 import { ReaderSheet, type ReaderSheetHandle } from '../../src/components/reader/ReaderSheet'
 import { BackButton, Body, Kicker, Title } from '../../src/components/ui'
-import { fonts, theme, themedStyles } from '../../src/lib/theme'
+import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
 import {
   bookName, chapterCount, chapterVerses, listTranslations, openExternally,
   translationFor, type Translation, type Verse,
@@ -40,7 +41,7 @@ import { LanguageToggle } from '../../src/components/LanguageToggle'
  */
 export default function Bible() {
   useScheme()
-  const { profile, language, t, refresh } = useProfile()
+  const { profile, language, t, updateProfile } = useProfile()
   const readerLanguage = profile?.reader_language ?? language
   const insets = useSafeAreaInsets()
   const { setHidden } = useNavVisibility()
@@ -54,6 +55,8 @@ export default function Bible() {
     book?: string
     chapter?: string
     verse?: string
+    /** With `verse`: the last verse of a passage, so the whole range is highlighted. */
+    verseEnd?: string
     fromDay?: string
   }>()
   const backToDay = params.fromDay
@@ -71,6 +74,8 @@ export default function Bible() {
   const [bookmarked, setBookmarked] = useState(false)
   const [scale, setScale] = useState(1)
   const [target, setTarget] = useState<number | null>(null)
+  /** The last verse of the linked passage; `target` is its first. */
+  const [targetEnd, setTargetEnd] = useState<number | null>(null)
 
   /* Two sheets: the chapter opens the book picker, the sliders icon opens text size. */
   const navSheet = useRef<ReaderSheetHandle>(null)
@@ -112,13 +117,16 @@ export default function Bible() {
    * A deep link wins over whatever was last open. Applied during render rather than
    * in an effect so the reader never paints the previous chapter first.
    */
-  const linked = params.book ? `${params.book}:${params.chapter}:${params.verse ?? ''}` : null
+  const linked = params.book
+    ? `${params.book}:${params.chapter}:${params.verse ?? ''}:${params.verseEnd ?? ''}`
+    : null
   const [appliedLink, setAppliedLink] = useState<string | null>(null)
   if (linked && linked !== appliedLink) {
     setAppliedLink(linked)
     setBook(Number(params.book))
     setChapter(Number(params.chapter ?? 1))
     setTarget(params.verse ? Number(params.verse) : null)
+    setTargetEnd(params.verse && params.verseEnd ? Number(params.verseEnd) : null)
     setNavVisible(true)
   }
 
@@ -208,6 +216,7 @@ export default function Bible() {
     setBook(nextBook)
     setChapter(nextChapter)
     setTarget(null)
+    setTargetEnd(null)
     setNavVisible(true)
   }
 
@@ -224,16 +233,33 @@ export default function Bible() {
     }
   }
 
+  /*
+   * Swipe to turn the page: left for the next chapter, right for the previous, rolling over into
+   * the neighbouring book at either end just as the arrows do. It only claims a gesture that goes
+   * sideways first — 24dp across before it activates, and it gives up the moment the finger drifts
+   * 14dp up or down — so scrolling a chapter and highlighting a verse are untouched.
+   */
+  const swipe = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-24, 24])
+    .failOffsetY([-14, 14])
+    .onEnd((e) => {
+      const far = Math.abs(e.translationX) > 70
+      const quick = Math.abs(e.velocityX) > 600 && Math.abs(e.translationX) > 40
+      if (!far && !quick) return
+      step(e.translationX < 0 ? 1 : -1)
+    })
+
   const onChangeScale = (next: number) => {
     setScale(next)
     if (scaleWrite.current) clearTimeout(scaleWrite.current)
     scaleWrite.current = setTimeout(() => void setReaderFontScale(next), 300)
   }
 
-  const changeReaderLanguage = async (next: Language) => {
+  /* Instant: the toggle flips and the chapter re-reads in the new language; the server hears later. */
+  const changeReaderLanguage = (next: Language) => {
     if (!profile || next === readerLanguage) return
-    const { error } = await supabase.from('profiles').update({ reader_language: next }).eq('id', profile.id)
-    if (!error) await refresh()
+    updateProfile({ reader_language: next })
   }
 
   const openCompare = () => {
@@ -299,7 +325,7 @@ export default function Bible() {
         <View style={styles.kickerRow}>
           {backToDay && <BackButton onPress={backToDay} label={t('back')} />}
           {/* Which scripture is on the page, and the way to switch it. */}
-          <LanguageToggle value={readerLanguage} onChange={(next) => void changeReaderLanguage(next)} />
+          <LanguageToggle value={readerLanguage} onChange={changeReaderLanguage} />
           <View style={styles.kicker} />
 
           <ThemeToggleButton language={language} bare />
@@ -358,6 +384,8 @@ export default function Bible() {
         </Kicker>
       </View>
 
+      <GestureDetector gesture={swipe}>
+      <View style={styles.swipeArea}>
       <FlatList
         ref={list}
         data={verses}
@@ -421,7 +449,8 @@ export default function Bible() {
             style={[
               styles.verseRow,
               highlights.has(item.verse) && styles.verseHighlighted,
-              target === item.verse && styles.verseTarget,
+              target !== null && item.verse >= target && item.verse <= (targetEnd ?? target) &&
+                styles.verseTarget,
             ]}
           >
             {/*
@@ -450,6 +479,8 @@ export default function Bible() {
           </Pressable>
         )}
       />
+      </View>
+      </GestureDetector>
 
       <ReaderSheet
         ref={optionsSheet}
@@ -478,7 +509,10 @@ export default function Bible() {
         chapter={chapter}
         onNavigate={(nextBook, nextChapter, verse) => {
           go(nextBook, nextChapter)
-          if (verse) setTarget(verse)
+          if (verse) {
+            setTarget(verse)
+            setTargetEnd(null)
+          }
         }}
         bookmarked={bookmarked}
         onToggleBookmark={async () => setBookmarked(await toggleBookmark(book, chapter))}
@@ -550,6 +584,7 @@ const styles = themedStyles(() => StyleSheet.create({
   stepPressed: { opacity: 0.8 },
   stepGlyph: { fontSize: 19, lineHeight: 22, color: theme.color.accentBright },
 
+  swipeArea: { flex: 1 },
   page: { paddingTop: 6, paddingHorizontal: 26, paddingBottom: theme.layout.navClearance },
   verseRow: {
     marginBottom: 13,
@@ -559,7 +594,7 @@ const styles = themedStyles(() => StyleSheet.create({
     borderRadius: theme.radius.sm,
   },
   verseHighlighted: { backgroundColor: 'rgba(246,188,69,.22)' },
-  verseTarget: { backgroundColor: 'rgba(94,126,51,.13)' },
+  verseTarget: { backgroundColor: tint('rgba(94,126,51,.13)') },
   /*
    * Set inline, in the reading face. The size comes from the member's own scale, which
    * is why this style has no `fontSize` for a font to hang on.
