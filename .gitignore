@@ -40,6 +40,11 @@ apps/mobile/assets/bible/
 # Gradle output for the local native modules (the app's own android/ is already ignored).
 apps/mobile/modules/*/android/build/
 apps/mobile/modules/*/android/.cxx/
+# Gradle's own bookkeeping, rewritten by every build.
+apps/mobile/modules/*/android/.gradle/
+
+# The Rive editor's exports, kept for reference. The files the app plays are in apps/mobile/assets/rive/.
+/rive/
 
 # Emulator screenshots and other local scratch output.
 .scratch/
