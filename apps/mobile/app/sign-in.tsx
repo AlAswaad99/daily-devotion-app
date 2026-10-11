@@ -40,6 +40,18 @@ type Step = 'phone' | 'activate' | 'otp'
 
 const COUNTRY_CODE = '251'
 
+/**
+ * Where a code was last asked for, so the screen survives a trip to Telegram.
+ *
+ * The code arrives in another app, and an iPhone is quick to throw a backgrounded Safari page away
+ * and reload it on return — which put the member back on the phone-number step, holding a code that
+ * belongs to a request this page no longer knows about. Remembering the phone number and the time
+ * brings them back to the code boxes instead. It is forgotten after ten minutes (a code is long
+ * dead by then), on success, and when they choose to change the number.
+ */
+const PENDING_KEY = 'abide.signin.pending'
+const PENDING_TTL_MS = 10 * 60 * 1000
+
 /** Accepts `09…`, `9…` or a full `+2519…` and always returns E.164. */
 function toE164(raw: string): string {
   const digits = raw.replace(/[^0-9]/g, '')
@@ -65,6 +77,22 @@ export default function SignIn() {
     void AsyncStorage.getItem(LANGUAGE_KEY).then((stored) => {
       if (stored === 'en' || stored === 'am') setLanguage(stored)
     })
+  }, [])
+
+  // Back from Telegram with the page reloaded: pick the code step up where it was left.
+  useEffect(() => {
+    void AsyncStorage.getItem(PENDING_KEY)
+      .then((raw) => {
+        if (!raw) return
+        const saved = JSON.parse(raw) as { phone?: string; sentAt?: number }
+        if (saved.phone && saved.sentAt && Date.now() - saved.sentAt < PENDING_TTL_MS) {
+          setPhone(saved.phone)
+          setStep('otp')
+        } else {
+          void AsyncStorage.removeItem(PENDING_KEY)
+        }
+      })
+      .catch(() => {})
   }, [])
 
   const chooseLanguage = (next: Language) => {
@@ -96,6 +124,7 @@ export default function SignIn() {
       setError(otpError.message)
       return
     }
+    void AsyncStorage.setItem(PENDING_KEY, JSON.stringify({ phone, sentAt: Date.now() })).catch(() => {})
     setStep('otp')
   }
 
@@ -158,9 +187,12 @@ export default function SignIn() {
     log.result('sign-in', 'verifyOtp', { error: verifyError })
     setBusy(false)
     if (verifyError) {
-      setError(t('invalidOtp'))
+      // Wrong, expired and already-used all come back from the server as the same refusal, so
+      // the screen names all three and says what to do about it.
+      setError(`${t('invalidOtp')} ${t('otpUseNewest')}`)
       return
     }
+    void AsyncStorage.removeItem(PENDING_KEY).catch(() => {})
     // On success the session updates and the redirect above takes over: to
     // onboarding if there is no profile yet, otherwise to Today.
   }
@@ -292,6 +324,7 @@ export default function SignIn() {
               accessibilityRole="button"
               style={styles.switch}
               onPress={() => {
+                void AsyncStorage.removeItem(PENDING_KEY).catch(() => {})
                 setStep('phone')
                 setError(null)
               }}
@@ -340,6 +373,20 @@ export default function SignIn() {
             >
               <Text style={[styles.switchText, { fontFamily: fonts(language).label }]}>
                 {t('resendCode')}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.switch}
+              onPress={() => {
+                void AsyncStorage.removeItem(PENDING_KEY).catch(() => {})
+                setOtp('')
+                setError(null)
+                setStep('phone')
+              }}
+            >
+              <Text style={[styles.switchText, { fontFamily: fonts(language).label }]}>
+                {t('changePhoneNumber')}
               </Text>
             </Pressable>
           </View>

@@ -100,6 +100,10 @@ const strings = {
     am: 'ኮዱ በቴሌግራም ወደ {phone} ተልኳል።',
   },
   resendCode: { en: 'Resend code', am: 'ኮድ እንደገና ላክ' },
+  otpUseNewest: {
+    en: 'Codes expire quickly and only the newest one works — tap Resend and use the code in the latest Telegram message.',
+    am: 'ኮዶች በፍጥነት ጊዜያቸው ያልፋል፤ የሚሰራው አዲሱ ብቻ ነው — «ኮድ እንደገና ላክ» ን ተጫን እና በመጨረሻው የቴሌግራም መልእክት ያለውን ኮድ ተጠቀም።',
+  },
   invalidOtp: {
     en: 'That code is wrong or has expired.',
     am: 'ይህ ኮድ የተሳሳተ ወይም ጊዜው ያለፈበት ነው።',
