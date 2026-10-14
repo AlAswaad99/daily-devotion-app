@@ -16,6 +16,7 @@ import { theme, themedStyles } from '../src/lib/theme'
 import { auditEnabled, loadAudit, useAudit } from '../src/lib/audit'
 import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
 import { capFontScale } from '../src/lib/responsive'
+import { UndoHost } from '../src/components/notes/UndoToast'
 
 /* People may enlarge text in their phone's settings, but only so far: see capFontScale. */
 capFontScale(1.3)
@@ -191,6 +192,7 @@ function RootLayoutInner() {
           <Stack.Screen name="day/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="finish/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="book/[id]" options={{ presentation: 'card' }} />
+          <Stack.Screen name="note/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="streak" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
           <Stack.Screen name="bible-compare" options={{ presentation: 'modal' }} />
@@ -198,6 +200,9 @@ function RootLayoutInner() {
         </Stack>
         </BottomSheetModalProvider>
         </SafeAreaInsetsContext.Provider>
+        {/* The Undo line for deletions, over whichever screen is showing. It sits outside the
+            audit override above, which can leave no safe-area value for it to read. */}
+        <UndoHost />
       </ProfileProvider>
       </SessionProvider>
     </SafeAreaProvider>

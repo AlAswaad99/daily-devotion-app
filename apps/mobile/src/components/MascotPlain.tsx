@@ -74,20 +74,43 @@ const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse)
  * What Elfie wears over her eyes, as shapes for any `Svg` on the 150×214 grid — the vector face
  * draws it inside its own canvas, and the Rive build lays it over the Rive view.
  *
- * Sunglasses: two dark lenses on the eyes, a bridge, a short arm to each side. A mask: a night-blue
+ * Sunglasses: cat-eye lenses in rose-gold rims, with a bridge and a short arm to each side. A mask: a night-blue
  * sleeping mask over both eyes with a notch for the nose and a pair of sleepy eyes printed on it.
  * Both are flat fills and one stroke colour, like the rest of her, and both end above the mouth.
  */
 export function AccessoryShapes({ kind }: { kind: Accessory }) {
   if (kind === 'sunglasses') {
+    /*
+     * Cat-eye: the outer corner flicks up, the lens sweeps down to the nose, and the rim is rose gold
+     * around lenses that run from plum at the top to rose at the bottom. The right lens is the left
+     * one mirrored across the centre line (x → 150 − x), so the two cannot disagree.
+     */
+    const LENS =
+      'M14,58 C30,54 52,56 70,64 C74,76 72,92 62,98 C48,106 26,102 20,90 C16,80 12,66 14,58 Z'
+    const LENS_R =
+      'M136,58 C120,54 98,56 80,64 C76,76 78,92 88,98 C102,106 124,102 130,90 C134,80 138,66 136,58 Z'
     return (
       <G>
-        <Path d="M21,68 L5,65 M129,68 L145,65" stroke="#1F1A17" strokeWidth="4" strokeLinecap="round" />
-        <Path d="M70,70 Q75,63 80,70" stroke="#1F1A17" strokeWidth="4" strokeLinecap="round" fill="none" />
-        <Rect x="19.5" y="55.5" width="51" height="47" rx="19" fill="#1F1A17" />
-        <Rect x="79.5" y="55.5" width="51" height="47" rx="19" fill="#1F1A17" />
-        {/* The glint on each lens. */}
-        <Path d="M29,70 L41,65 M89,70 L101,65" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="3.5" strokeLinecap="round" />
+        <Defs>
+          <LinearGradient id="lensTint" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#6B2554" />
+            <Stop offset="1" stopColor="#B84A78" />
+          </LinearGradient>
+        </Defs>
+        {/* Arms and bridge in the rim's gold. */}
+        <Path d="M16,60 L3,56 M134,60 L147,56" stroke="#E8B4A0" strokeWidth="3.6" strokeLinecap="round" />
+        <Path d="M70,64 Q75,57 80,64" stroke="#E8B4A0" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+        <Path d={LENS} fill="url(#lensTint)" stroke="#E8B4A0" strokeWidth="3.2" strokeLinejoin="round" />
+        <Path d={LENS_R} fill="url(#lensTint)" stroke="#E8B4A0" strokeWidth="3.2" strokeLinejoin="round" />
+        {/* The glint along the top of each lens. */}
+        <Path
+          d="M27,63 C34,60 44,60 54,64 M123,63 C116,60 106,60 96,64"
+          stroke="#FFFFFF"
+          strokeOpacity="0.45"
+          strokeWidth="3"
+          strokeLinecap="round"
+          fill="none"
+        />
       </G>
     )
   }

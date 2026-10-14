@@ -12,6 +12,7 @@ edit.
 |---|---|---|---|
 | Completions, reflections, favourites, prayer sessions | SQLite | the **outbox** → `sync_outbox` | server rules (a completion is counted once; reflections last-write-wins) |
 | Highlights, bookmarks | SQLite | the outbox → `sync_reader_data`; pulled with `pull_reader_data` | last write wins; a removal is a row with its own timestamp |
+| Notes (devotion, verse, custom) and their folders | SQLite (`notes`, `note_folders`) | the outbox → `sync_notes_data`; pulled with `pull_notes_data` | last write wins per note on the time of the change; a removal is a row (so Undo works across phones); a note still in the outbox is never overwritten by a pull; the web build writes straight through the same functions |
 | Profile settings (name, app and scripture language, devotion time) | the cached profile + a **pending patch** (`profile.pending`) | `profiles` update, in the background | last change wins; the pending patch is laid over whatever the server says |
 | Notification switches | `notif.prefs` + `notif.prefs.pending` | `notification_prefs` upsert, in the background | last change wins |
 | Theme, colour theme, reader text size, custom prayer times | AsyncStorage / meta | not synced (a preference about this phone) | — |

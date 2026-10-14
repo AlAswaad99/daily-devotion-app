@@ -32,6 +32,7 @@ const GROUPS: Array<{
       { href: '/books', label: 'Library', icon: 'library' },
       { href: '/schedule', label: 'Schedule', icon: 'schedule' },
       { href: '/notifications', label: 'Notifications', icon: 'bell' },
+      { href: '/greetings', label: 'Greetings', icon: 'globe' },
     ],
   },
   {

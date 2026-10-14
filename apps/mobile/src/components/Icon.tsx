@@ -33,6 +33,10 @@ export type IconName =
   | 'chevronRight'
   | 'check'
   | 'info'
+  | 'plus'
+  | 'folder'
+  | 'trash'
+  | 'note'
 
 export function Icon({
   name,
@@ -219,6 +223,26 @@ export function Icon({
           Ethiopic-only fonts) it fell back to tofu/mojibake instead of an arrow. */}
       {name === 'chevronRight' && (
         <Path d="M9 4.5 17 12l-8 7.5" {...common} />
+      )}
+
+      {name === 'plus' && <Path d="M12 5v14M5 12h14" {...common} />}
+
+      {name === 'folder' && (
+        <Path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" {...common} />
+      )}
+
+      {name === 'trash' && (
+        <>
+          <Path d="M4 7h16M9 7V4h6v3M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" {...common} />
+          <Path d="M10 11v6M14 11v6" {...common} />
+        </>
+      )}
+
+      {name === 'note' && (
+        <>
+          <Path d="M6 3h9l4 4v14H6z" {...common} />
+          <Path d="M14 3v5h5M9 13h7M9 17h5" {...common} />
+        </>
       )}
 
       {name === 'info' && (

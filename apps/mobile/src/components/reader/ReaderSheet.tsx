@@ -5,7 +5,6 @@ import {
   BottomSheetFlatList,
   BottomSheetModal,
   BottomSheetScrollView,
-  BottomSheetSectionList,
   BottomSheetTextInput,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
@@ -98,9 +97,14 @@ export const ReaderSheet = forwardRef<
   const [pickerChapters, setPickerChapters] = useState(0)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
+  /** Which testament's books are listed. It opens on the one the reader is in. */
+  const [testament, setTestament] = useState<'old' | 'new'>(book <= OLD_TESTAMENT_LAST ? 'old' : 'new')
 
   useImperativeHandle(ref, () => ({
-    present: () => sheet.current?.present(),
+    present: () => {
+      setTestament(book <= OLD_TESTAMENT_LAST ? 'old' : 'new')
+      sheet.current?.present()
+    },
     dismiss: () => sheet.current?.dismiss(),
   }))
 
@@ -152,12 +156,10 @@ export const ReaderSheet = forwardRef<
     [onNavigate, reset],
   )
 
-  const sections = useMemo(
-    () => [
-      { title: t('oldTestament'), data: BOOKS.filter((b) => b.index <= OLD_TESTAMENT_LAST) },
-      { title: t('newTestament'), data: BOOKS.filter((b) => b.index > OLD_TESTAMENT_LAST) },
-    ],
-    [t],
+  const books = useMemo(
+    () =>
+      BOOKS.filter((b) => (testament === 'old' ? b.index <= OLD_TESTAMENT_LAST : b.index > OLD_TESTAMENT_LAST)),
+    [testament],
   )
 
   const renderBackdrop = useCallback(
@@ -245,6 +247,27 @@ export const ReaderSheet = forwardRef<
           </Pressable>
         )}
       </View>
+
+      {!showingPicker && hits === null && (
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {(['old', 'new'] as const).map((which) => {
+            const on = testament === which
+            return (
+              <Pressable
+                key={which}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.tab, on && styles.tabOn]}
+                onPress={() => setTestament(which)}
+              >
+                <UiText language={language} size={13.5} colour={on ? theme.color.accentBright : theme.color.inkSecondary} strong>
+                  {t(which === 'old' ? 'oldTestament' : 'newTestament')}
+                </UiText>
+              </Pressable>
+            )
+          })}
+        </View>
+      )}
 
       {showingPicker && (
         <UiText
@@ -340,19 +363,11 @@ export const ReaderSheet = forwardRef<
           </View>
         </BottomSheetScrollView>
       ) : (
-        <BottomSheetSectionList
-          sections={sections}
+        <BottomSheetFlatList
+          data={books}
           keyExtractor={(item) => String(item.index)}
-          stickySectionHeadersEnabled
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={<>{controls}</>}
-          renderSectionHeader={({ section }) => (
-            <View style={styles.testamentHeader}>
-              <Kicker language={language} size={10.5}>
-                {section.title}
-              </Kicker>
-            </View>
-          )}
           renderItem={({ item }) => {
             const on = item.index === book
             return (
@@ -466,12 +481,21 @@ const styles = themedStyles(() => StyleSheet.create({
   chapterHeading: { marginTop: -6 },
   chapterGrid: { paddingHorizontal: PAD, paddingTop: 6 },
 
-  testamentHeader: {
-    backgroundColor: theme.color.bg,
-    paddingHorizontal: PAD,
-    paddingTop: 14,
-    paddingBottom: 6,
+  /* Two tabs, the chosen one filled: the Old and the New Testament are two lists, not one long one. */
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: theme.color.panel,
+    borderRadius: theme.radius.pill,
+    padding: 4,
+    marginBottom: 4,
   },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: theme.radius.pill,
+  },
+  tabOn: { backgroundColor: theme.color.selected },
   bookRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,5 @@
 import { getMeta, setMeta } from '../db/database'
+import { asHighlightColour, type HighlightColour } from '../lib/highlight-colours'
 
 /**
  * The web twin of `reader.ts`. Highlights and bookmarks are device-local on native
@@ -13,6 +14,8 @@ interface StoredHighlight {
   book: number
   chapter: number
   verse: number
+  /** Absent on highlights made before there were colours, which are yellow. */
+  color?: string
 }
 
 interface StoredBookmark {
@@ -31,20 +34,26 @@ async function readBookmarks(): Promise<StoredBookmark[]> {
   return raw ? (JSON.parse(raw) as StoredBookmark[]) : []
 }
 
-export async function listHighlights(book: number, chapter: number): Promise<number[]> {
+export async function listHighlights(
+  book: number,
+  chapter: number,
+): Promise<Map<number, HighlightColour>> {
   const all = await readHighlights()
-  return all.filter((h) => h.book === book && h.chapter === chapter).map((h) => h.verse)
+  return new Map(
+    all.filter((h) => h.book === book && h.chapter === chapter)
+      .map((h) => [h.verse, asHighlightColour(h.color)]),
+  )
 }
 
 export async function setHighlight(
   book: number,
   chapter: number,
   verse: number,
-  on: boolean,
+  colour: HighlightColour | null,
 ): Promise<void> {
   const all = await readHighlights()
   const filtered = all.filter((h) => !(h.book === book && h.chapter === chapter && h.verse === verse))
-  if (on) filtered.push({ book, chapter, verse })
+  if (colour !== null) filtered.push({ book, chapter, verse, color: colour })
   await setMeta(HIGHLIGHTS_KEY, JSON.stringify(filtered))
 }
 

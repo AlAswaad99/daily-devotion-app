@@ -37,7 +37,6 @@ import { useSession } from '../../src/lib/session'
 import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
 import { todayLayout, useMetrics } from '../../src/lib/responsive'
 import {
-  greetingFor,
   hasBegunToday,
   heroPartOfDay,
   heroTextIsDark,
@@ -47,6 +46,8 @@ import {
   streakState,
 } from '../../src/lib/v3-logic'
 import { useScheme } from '../../src/lib/theme-provider'
+import { cachedGreetings, refreshGreetings } from '../../src/data/greetings'
+import { resolveGreeting, type CustomGreeting } from '../../src/lib/greetings'
 
 /**
  * Today: a sky, a character, and one thing to read.
@@ -93,6 +94,8 @@ export default function Today() {
   const [cardStackHeight, setCardStackHeight] = useState(165)
   const [remindersOn, setRemindersOn] = useState(true)
   const [loading, setLoading] = useState(true)
+  /* The greetings the ministry added: the cached ones at once, refreshed in the background. */
+  const [customGreetings, setCustomGreetings] = useState<CustomGreeting[]>([])
 
   const load = useCallback(async () => {
     const counts = await contentCounts()
@@ -116,6 +119,21 @@ export default function Today() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    let cancelled = false
+    void cachedGreetings().then((rows) => {
+      if (!cancelled) setCustomGreetings(rows)
+    })
+    if (today) {
+      void refreshGreetings(today).then((rows) => {
+        if (!cancelled) setCustomGreetings(rows)
+      })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [today])
 
   // The arrival signal is only honest if reminders are actually on.
   useEffect(() => {
@@ -276,8 +294,7 @@ export default function Today() {
           colour={hero}
           style={styles.greetingKicker}
         >
-          {greetingFor(part, language, seed)}
-          {name.length > 0 ? `${language === 'am' ? '፣ ' : ', '}${name}` : ''}
+          {resolveGreeting({ part, language, today: seed, name, custom: customGreetings })}
         </Kicker>
         {today !== null && (
           /*

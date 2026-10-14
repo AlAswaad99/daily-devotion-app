@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react'
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import * as Clipboard from 'expo-clipboard'
 import type { Language } from '@abide/domain'
+import { extractCode } from '../../lib/code-paste'
 import { translate } from '../../lib/i18n'
 import { RiseFade } from '../ui'
 import { fonts, theme, themedStyles, tint } from '../../lib/theme'
@@ -29,6 +31,9 @@ export function CodeEntry({
 }) {
   const input = useRef<TextInput>(null)
   const [focused, setFocused] = useState(false)
+  /** A code found on the clipboard, offered as a chip; and whether a tap found nothing to paste. */
+  const [offered, setOffered] = useState<string | null>(null)
+  const [nothing, setNothing] = useState(false)
   const f = fonts(language)
   const complete = value.length === CODE_LENGTH
 
@@ -44,6 +49,47 @@ export function CodeEntry({
         ? next.replace(/[^0-9]/g, '').slice(0, CODE_LENGTH)
         : next.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH),
     )
+
+  /*
+   * The code arrives in another app, so it is usually sitting on the clipboard when this screen
+   * opens or is returned to. Looking is limited to those two moments — on opening and on coming
+   * back to the app — because reading the clipboard is something iPhones and recent Androids tell
+   * the person about, and doing it on every keystroke would be a nuisance and a worry.
+   */
+  const lookForCode = useCallback(async () => {
+    try {
+      if (!(await Clipboard.hasStringAsync())) {
+        setOffered(null)
+        return
+      }
+      setOffered(extractCode(await Clipboard.getStringAsync(), numeric))
+    } catch {
+      // No clipboard access (a browser that refuses, a denied prompt): the Paste button still works.
+    }
+  }, [numeric])
+
+  useEffect(() => {
+    void lookForCode()
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void lookForCode()
+    })
+    return () => subscription.remove()
+  }, [lookForCode])
+
+  /** The member asked: read the clipboard now, and say so if there is no code on it. */
+  const pasteNow = useCallback(async () => {
+    try {
+      const code = extractCode(await Clipboard.getStringAsync(), numeric)
+      if (code) {
+        setNothing(false)
+        onChange(code)
+        return
+      }
+    } catch {
+      // Falls through to the "nothing to paste" note.
+    }
+    setNothing(true)
+  }, [numeric, onChange])
 
   return (
     <View style={styles.wrap}>
@@ -101,6 +147,35 @@ export function CodeEntry({
         caretHidden
       />
 
+      {!complete && (
+        <View style={styles.pasteRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={translate('pasteFromClipboard', language)}
+            style={styles.pasteChip}
+            onPress={() => {
+              if (offered) {
+                setNothing(false)
+                onChange(offered)
+              } else {
+                void pasteNow()
+              }
+            }}
+          >
+            <Text style={[styles.pasteText, { fontFamily: f.label }]}>
+              {offered
+                ? translate('pasteCode', language, { code: offered })
+                : translate('pasteFromClipboard', language)}
+            </Text>
+          </Pressable>
+          {nothing && (
+            <Text style={[styles.pasteNote, { fontFamily: f.uiMedium }]}>
+              {translate('pasteNothingFound', language)}
+            </Text>
+          )}
+        </View>
+      )}
+
       {!numeric && (
         <Text style={[styles.hint, { fontFamily: f.uiMedium }]}>
           {translate('codeHint', language)}
@@ -123,6 +198,17 @@ export function CodeEntry({
 
 const styles = themedStyles(() => StyleSheet.create({
   wrap: { marginTop: 30 },
+  pasteRow: { marginTop: 14, alignItems: 'center', gap: 8 },
+  pasteChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: theme.radius.pill,
+    borderWidth: 1.5,
+    borderColor: theme.color.accent,
+    backgroundColor: theme.color.surface,
+  },
+  pasteText: { fontSize: 13, color: theme.color.accentDeep },
+  pasteNote: { fontSize: 12, color: theme.color.inkMuted },
   boxes: { flexDirection: 'row', gap: 8 },
   box: {
     flex: 1,

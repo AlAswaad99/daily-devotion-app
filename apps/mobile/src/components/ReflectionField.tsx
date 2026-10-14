@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Pressable, StyleSheet, Text, TextInput, View, type TextStyle,
-} from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useProfile } from '../lib/profile'
-import { lineHeightFor, translate } from '../lib/i18n'
+import { isBlank } from '../lib/rich-text'
 import { fonts, theme, themedStyles } from '../lib/theme'
+import { RichTextEditor } from './editor/RichTextEditor'
 
 /**
- * A reflection box that saves itself, with a button that says so.
+ * A reflection box (the rich text editor) that saves itself, with a button that says so.
  *
  * Reflections are optional and never a completion condition, so there is no save button
  * to *forget*: typing stops, and a moment later it is written locally and queued. The
@@ -24,7 +23,8 @@ const SAVE_AFTER_MS = 900
 export function ReflectionField({
   value,
   onSave,
-  inputStyle,
+  minHeight,
+  fontSize,
   placeholder,
   /** The reader shows the Save button; the summary's four cards would be a wall of them. */
   showSave = false,
@@ -33,8 +33,9 @@ export function ReflectionField({
 }: {
   value: string
   onSave: (text: string) => Promise<void>
-  /** The summary screen insets its fields inside a card; the reader does not. */
-  inputStyle?: TextStyle | undefined
+  /** The summary screen's fields are a little shorter and smaller than the reader's. */
+  minHeight?: number | undefined
+  fontSize?: number | undefined
   placeholder?: string | undefined
   showSave?: boolean
   saveLabel?: string | undefined
@@ -71,22 +72,16 @@ export function ReflectionField({
     void onSave(text).then(() => setSaved(true))
   }
 
-  const ready = text.trim().length > 0
+  const ready = !isBlank(text)
 
   return (
     <View style={styles.wrap}>
-      <TextInput
-        style={[
-          styles.input,
-          { fontFamily: f.body, lineHeight: lineHeightFor(language, 16) },
-          inputStyle,
-        ]}
-        placeholder={placeholder ?? t('writePlaceholder')}
-        placeholderTextColor={theme.color.inkMuted}
-        multiline
-        textAlignVertical="top"
+      <RichTextEditor
         value={text}
-        onChangeText={change}
+        onChange={change}
+        placeholder={placeholder ?? t('writePlaceholder')}
+        {...(minHeight !== undefined ? { minHeight } : {})}
+        {...(fontSize !== undefined ? { fontSize } : {})}
       />
 
       {showSave ? (
@@ -117,16 +112,6 @@ export function ReflectionField({
 
 const styles = themedStyles(() => StyleSheet.create({
   wrap: { gap: 10 },
-  /* Inset, borderless: it sits inside a white card that already has an edge. */
-  input: {
-    minHeight: 96,
-    borderRadius: 12,
-    backgroundColor: theme.color.field,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    fontSize: 16,
-    color: theme.color.inputText,
-  },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   note: { flex: 1, fontSize: 12, color: theme.color.accent },
   save: {

@@ -27,7 +27,7 @@ let opening: Promise<SQLite.SQLiteDatabase> | null = null
  * which a pull restores — and anything not yet synced lives in the outbox, which
  * migrations must therefore never drop.
  */
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 7
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('pragma user_version')
@@ -74,6 +74,23 @@ async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
     // Every row synced so far is a day that had already arrived (the old rule),
     // so pulling everything once is what actually populates the future ones.
     await db.runAsync("delete from meta where key = 'last_pull_at'")
+  }
+
+  if (from < 6) {
+    // Notes and folders. Created by `SCHEMA` with `if not exists`; there is nothing to move.
+    await db.execAsync(SCHEMA)
+    // Nothing of theirs is local yet, so the first pull must be a full one.
+    await db.runAsync("delete from meta where key = 'notes_last_pull'")
+  }
+
+  if (from < 7) {
+    // Highlights gained a colour. An existing table predates the column that `SCHEMA`'s
+    // `create table if not exists` will not add to it; every highlight so far is yellow, which is
+    // the default. A brand-new install already has the column, and adding it again would fail.
+    const columns = await db.getAllAsync<{ name: string }>('pragma table_info(highlights)')
+    if (!columns.some((c) => c.name === 'color')) {
+      await db.execAsync("alter table highlights add column color text not null default 'yellow'")
+    }
   }
 
   await db.execAsync(`pragma user_version = ${SCHEMA_VERSION}`)
@@ -125,6 +142,8 @@ export async function clearLocalData(): Promise<void> {
     delete from outbox;
     delete from highlights;
     delete from bookmarks;
+    delete from notes;
+    delete from note_folders;
   `)
   // Only the keys that belong to the departing account. The ministry's date is not
   // theirs, and dropping it left the next launch unable to say what today was.
@@ -132,7 +151,7 @@ export async function clearLocalData(): Promise<void> {
     META_LAST_PULL, META_STREAK, 'profile',
     // Local-first state that belongs to the account: unsent settings and switches, the reader's
     // sync cursor and its one-time queueing flag.
-    'profile.pending', 'notif.prefs', 'notif.prefs.pending', 'reader_last_pull', 'reader.queued',
+    'profile.pending', 'notif.prefs', 'notif.prefs.pending', 'reader_last_pull', 'reader.queued', 'notes_last_pull', 'notes.queued', 'greetings.cache',
   ]
   await db.runAsync(
     `delete from meta where key in (${departing.map(() => '?').join(', ')})`,

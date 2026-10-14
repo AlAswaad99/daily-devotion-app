@@ -14,6 +14,8 @@ export type OutboxEntity =
   | 'completion' | 'reflection' | 'favorite' | 'prayer_session'
   /** Reader marks go to their own server functions (`sync_reader_data`), not `sync_outbox`. */
   | 'highlight' | 'bookmark'
+  /** Notes and folders go to `sync_notes_data`, the same way. */
+  | 'note' | 'note_folder'
 
 export interface OutboxItem {
   id: number

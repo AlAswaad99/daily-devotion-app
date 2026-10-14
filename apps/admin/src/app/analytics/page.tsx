@@ -33,6 +33,24 @@ interface Bucket {
   members: number
 }
 
+interface HourRow {
+  hour: number
+  completions: number
+}
+
+interface Duration {
+  completions: number
+  timed: number
+  median_seconds: number | null
+  average_seconds: number | null
+  under_1m: number
+  from_1_to_2m: number
+  from_2_to_3m: number
+  from_3_to_5m: number
+  from_5_to_10m: number
+  over_10m: number
+}
+
 interface Membership {
   joined_on: string
   joined: number
@@ -71,7 +89,7 @@ function csvRow(values: Array<string | number>): string {
  * Excel or Sheets either way.
  */
 function analyticsCSV(data: Awaited<ReturnType<typeof fetchAnalytics>>, range: Range): string {
-  const { current, dropoff, streaks, membership, optouts } = data
+  const { current, dropoff, streaks, membership, optouts, hours, duration } = data
   const lines: string[] = [
     csvRow([`Temuagn analytics — last ${range} days`]),
     csvRow([`${iso(range - 1)} to ${iso(0)}, generated ${new Date().toISOString()}`]),
@@ -93,6 +111,27 @@ function analyticsCSV(data: Awaited<ReturnType<typeof fetchAnalytics>>, range: R
     csvRow(['Membership by join date']),
     csvRow(['Date', 'Joined', 'Amharic', 'English']),
     ...membership.map((r) => csvRow([r.joined_on, r.joined, r.amharic, r.english])),
+    '',
+    csvRow(['Completions by hour of day (ministry time)']),
+    csvRow(['Hour', 'Completions']),
+    ...hours.map((r) => csvRow([`${String(r.hour).padStart(2, '0')}:00`, r.completions])),
+    '',
+    csvRow(['Reading time']),
+    csvRow(['Measure', 'Value']),
+    ...(duration
+      ? [
+          ['Completions', duration.completions],
+          ['With reading time', duration.timed],
+          ['Median seconds', Math.round(Number(duration.median_seconds ?? 0))],
+          ['Average seconds', Math.round(Number(duration.average_seconds ?? 0))],
+          ['Under 1 minute', duration.under_1m],
+          ['1 to 2 minutes', duration.from_1_to_2m],
+          ['2 to 3 minutes', duration.from_2_to_3m],
+          ['3 to 5 minutes', duration.from_3_to_5m],
+          ['5 to 10 minutes', duration.from_5_to_10m],
+          ['Over 10 minutes', duration.over_10m],
+        ].map(([k, v]) => csvRow([k as string, v as number]))
+      : []),
     '',
     csvRow(['Notification opt-outs']),
     csvRow(['Rung', 'Enabled globally', 'Opted out', 'Total members']),
@@ -120,7 +159,7 @@ function downloadCSV(filename: string, content: string) {
  * membership is still growing.
  */
 async function fetchAnalytics(range: Range) {
-  const [health, current, prior, dropoff, streaks, membership, optouts] = await Promise.all([
+  const [health, current, prior, dropoff, streaks, membership, optouts, hours, duration] = await Promise.all([
     db.rpc('content_health'),
     db.rpc('ministry_engagement', { p_from: iso(range - 1), p_to: iso(0) }),
     db.rpc('ministry_engagement', { p_from: iso(range * 2 - 1), p_to: iso(range) }),
@@ -128,6 +167,8 @@ async function fetchAnalytics(range: Range) {
     db.rpc('ministry_streaks'),
     db.rpc('ministry_membership'),
     db.rpc('notification_optouts'),
+    db.rpc('ministry_completion_hours', { p_from: iso(range - 1), p_to: iso(0) }),
+    db.rpc('ministry_reading_duration', { p_from: iso(range - 1), p_to: iso(0) }),
   ])
 
   return {
@@ -138,6 +179,8 @@ async function fetchAnalytics(range: Range) {
     streaks: (streaks.data as Bucket[] | null) ?? [],
     membership: (membership.data as Membership[] | null) ?? [],
     optouts: (optouts.data as OptOut[] | null) ?? [],
+    hours: (hours.data as HourRow[] | null) ?? [],
+    duration: (duration.data as Duration[] | null)?.[0] ?? null,
   }
 }
 
@@ -147,6 +190,19 @@ export default function Analytics() {
       <AnalyticsInner />
     </RequireAdmin>
   )
+}
+
+/** `6 AM`, `12 PM`, `6 PM`: the hour as a person says it. */
+function hourLabel(hour: number): string {
+  const h = hour % 12 === 0 ? 12 : hour % 12
+  return `${h} ${hour < 12 ? 'AM' : 'PM'}`
+}
+
+/** 95 -> `1m 35s`; under a minute is just seconds. */
+function minutes(seconds: number): string {
+  const total = Math.round(seconds)
+  if (total < 60) return `${total}s`
+  return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, '0')}s`
 }
 
 function mean(values: number[]): number {
@@ -194,7 +250,7 @@ function AnalyticsInner() {
   }, [])
 
   if (!data) return <p className="muted">Loading…</p>
-  const { health, current, prior, dropoff, streaks, membership, optouts } = data
+  const { health, current, prior, dropoff, streaks, membership, optouts, hours, duration } = data
 
   const members = Number(health?.members ?? 0)
   const series = current.map((row) => ({
@@ -232,6 +288,10 @@ function AnalyticsInner() {
   const amharic = membership.reduce((n, r) => n + Number(r.amharic), 0)
   const english = membership.reduce((n, r) => n + Number(r.english), 0)
   const languageTotal = amharic + english
+
+  const hourValues = Array.from({ length: 24 }, (_, h) => Number(hours.find((r) => r.hour === h)?.completions ?? 0))
+  const hoursTotal = hourValues.reduce((n, v) => n + v, 0)
+  const peakHour = hourValues.reduce((best, v, h) => (v > hourValues[best]! ? h : best), 0)
 
   const books = [...new Set(dropoff.map((r) => r.book_id))]
   const readerPeak = Math.max(members, ...dropoff.map((r) => Number(r.readers)), 1)
@@ -498,6 +558,115 @@ function AnalyticsInner() {
           )}
         </div>
       </section>
+
+      {/*
+        * When in the day, and for how long. Counts across the ministry: no person is named here.
+        * Hours are ministry time, and an offline completion is placed where the member actually
+        * finished it rather than when the phone got signal.
+        */}
+      <div className="grid-2" style={{ marginBottom: 14 }}>
+        <section className="card">
+          <div className="card-head">
+            <h2 className="card-title">When people read</h2>
+            <span className="card-note">completions by hour of the day, ministry time</span>
+          </div>
+          <div className="card-body">
+            {hoursTotal === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No completions in this range.
+              </p>
+            ) : (
+              <>
+                <Columns
+                  values={hourValues}
+                  width={470}
+                  height={96}
+                  color={SERIES[1]}
+                  titles={hourValues.map((v, h) => `${hourLabel(h)}: ${v} completion(s)`)}
+                />
+                <div className="spread faint mono" style={{ fontSize: 10.5, marginTop: 4 }}>
+                  <span>12 AM</span>
+                  <span>6 AM</span>
+                  <span>12 PM</span>
+                  <span>6 PM</span>
+                  <span>11 PM</span>
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+                  <div className="eyebrow">Busiest hour</div>
+                  <div className="mono" style={{ fontSize: 15, fontWeight: 600 }}>
+                    {hourLabel(peakHour)}{' '}
+                    <span className="faint" style={{ fontSize: 11, fontWeight: 400 }}>
+                      {hourValues[peakHour]} of {hoursTotal} completions
+                      {' · '}
+                      {((hourValues[peakHour]! / hoursTotal) * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <h2 className="card-title">How long they read</h2>
+            <span className="card-note">time on the page before finishing</span>
+          </div>
+          <div className="card-body">
+            {!duration || Number(duration.timed) === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No timed completions in this range.
+              </p>
+            ) : (
+              <>
+                <div className="row" style={{ gap: 26, marginBottom: 14 }}>
+                  <div>
+                    <div className="eyebrow">Median</div>
+                    <div className="mono" style={{ fontSize: 17, fontWeight: 600 }}>
+                      {minutes(Number(duration.median_seconds ?? 0))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="eyebrow">Average</div>
+                    <div className="mono" style={{ fontSize: 17, fontWeight: 600 }}>
+                      {minutes(Number(duration.average_seconds ?? 0))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="eyebrow">Timed</div>
+                    <div className="mono" style={{ fontSize: 17, fontWeight: 600 }}>
+                      {duration.timed}
+                      <span className="faint" style={{ fontSize: 11, fontWeight: 400 }}>
+                        {' '}of {duration.completions}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <HBars
+                  width={470}
+                  labelWidth={78}
+                  valueWidth={78}
+                  barHeight={10}
+                  gap={13}
+                  color={SERIES[2]}
+                  rows={[
+                    ['Under 1 min', duration.under_1m],
+                    ['1–2 min', duration.from_1_to_2m],
+                    ['2–3 min', duration.from_2_to_3m],
+                    ['3–5 min', duration.from_3_to_5m],
+                    ['5–10 min', duration.from_5_to_10m],
+                    ['Over 10 min', duration.over_10m],
+                  ].map(([label, count]) => ({
+                    label: label as string,
+                    value: Number(count),
+                    display: `${count}  ·  ${((Number(count) / Number(duration.timed)) * 100).toFixed(0)}%`,
+                  }))}
+                />
+              </>
+            )}
+          </div>
+        </section>
+      </div>
 
       <div className="grid-2" style={{ marginBottom: 14 }}>
         <section className="card">

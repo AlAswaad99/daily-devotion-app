@@ -1,3 +1,4 @@
+import { resetNotes } from '../data/notes.web'
 import { clearStore } from './webStore'
 
 /**
@@ -28,11 +29,12 @@ export async function setMeta(key: string, value: string): Promise<void> {
 /** Signing out must not leave the previous account's data cached for the next person. */
 export async function clearLocalData(): Promise<void> {
   clearStore()
+  resetNotes()
   try {
     localStorage.removeItem(PREFIX + META_LAST_PULL)
     localStorage.removeItem(PREFIX + META_STREAK)
     localStorage.removeItem(PREFIX + 'profile')
-    for (const key of ['profile.pending', 'notif.prefs', 'notif.prefs.pending']) {
+    for (const key of ['profile.pending', 'notif.prefs', 'notif.prefs.pending', 'greetings.cache']) {
       localStorage.removeItem(PREFIX + key)
     }
   } catch {

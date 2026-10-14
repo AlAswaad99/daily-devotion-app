@@ -1,6 +1,9 @@
 import { getDatabase, getMeta, setMeta } from '../db/database'
 import { enqueue } from '../sync/outbox'
 import { flushSoon } from '../sync/sync'
+import {
+  asHighlightColour, DEFAULT_HIGHLIGHT, type HighlightColour,
+} from '../lib/highlight-colours'
 
 /**
  * What the reader remembers.
@@ -12,26 +15,33 @@ import { flushSoon } from '../sync/sync'
  * timestamp: last write wins across phones.
  */
 
-export async function listHighlights(book: number, chapter: number): Promise<number[]> {
+/** The highlighted verses of a chapter, and the colour each is in. */
+export async function listHighlights(
+  book: number,
+  chapter: number,
+): Promise<Map<number, HighlightColour>> {
   const db = await getDatabase()
-  const rows = await db.getAllAsync<{ verse: number }>(
-    'select verse from highlights where book = ? and chapter = ?',
+  const rows = await db.getAllAsync<{ verse: number; color: string }>(
+    'select verse, color from highlights where book = ? and chapter = ?',
     [book, chapter],
   )
-  return rows.map((r) => r.verse)
+  return new Map(rows.map((r) => [r.verse, asHighlightColour(r.color)]))
 }
 
+/** Highlights a verse in a colour (changing it if it already has one), or with `null` removes it. */
 export async function setHighlight(
   book: number,
   chapter: number,
   verse: number,
-  on: boolean,
+  colour: HighlightColour | null,
 ): Promise<void> {
   const db = await getDatabase()
+  const on = colour !== null
   if (on) {
     await db.runAsync(
-      'insert or ignore into highlights (book, chapter, verse) values (?, ?, ?)',
-      [book, chapter, verse],
+      `insert into highlights (book, chapter, verse, color) values (?, ?, ?, ?)
+       on conflict(book, chapter, verse) do update set color = excluded.color`,
+      [book, chapter, verse, colour],
     )
   } else {
     await db.runAsync('delete from highlights where book = ? and chapter = ? and verse = ?', [
@@ -40,7 +50,11 @@ export async function setHighlight(
       verse,
     ])
   }
-  await enqueue('highlight', { book, chapter, verse, at: new Date().toISOString() }, on ? 'upsert' : 'delete')
+  await enqueue(
+    'highlight',
+    { book, chapter, verse, color: colour ?? DEFAULT_HIGHLIGHT, at: new Date().toISOString() },
+    on ? 'upsert' : 'delete',
+  )
   flushSoon()
 }
 
@@ -82,11 +96,13 @@ export async function queueExistingMarks(): Promise<void> {
   if ((await getMeta(BACKFILLED)) === '1') return
   const db = await getDatabase()
   const [highlights, bookmarks] = await Promise.all([
-    db.getAllAsync<{ book: number; chapter: number; verse: number }>('select book, chapter, verse from highlights'),
+    db.getAllAsync<{ book: number; chapter: number; verse: number; color: string }>(
+      'select book, chapter, verse, color from highlights',
+    ),
     db.getAllAsync<{ book: number; chapter: number; created_at: string }>('select book, chapter, created_at from bookmarks'),
   ])
   const now = new Date().toISOString()
-  for (const h of highlights) await enqueue('highlight', { ...h, at: now })
+  for (const h of highlights) await enqueue('highlight', { ...h, color: asHighlightColour(h.color), at: now })
   for (const b of bookmarks) await enqueue('bookmark', { book: b.book, chapter: b.chapter, at: b.created_at || now })
   await setMeta(BACKFILLED, '1')
   if (highlights.length + bookmarks.length > 0) flushSoon()

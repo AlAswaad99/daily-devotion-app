@@ -123,6 +123,8 @@ create table if not exists highlights (
   book    integer not null,
   chapter integer not null,
   verse   integer not null,
+  /* One of five; yellow is what every highlight was before there were colours. */
+  color   text not null default 'yellow',
   primary key (book, chapter, verse)
 );
 
@@ -151,4 +153,35 @@ create table if not exists prayer_sessions (
 );
 
 create index if not exists prayer_sessions_started on prayer_sessions (started_at desc);
+
+/*
+ * Notes and their folders, written here first and queued for the account (sync_notes_data).
+ *
+ * A removal is simply a deleted row here; the server keeps a tombstone so the removal reaches
+ * the member's other phones. A note with no folder_id is in the Untitled folder, which is not
+ * a row. Verse notes carry a canonical reference, not a translation.
+ */
+create table if not exists note_folders (
+  id         text primary key,
+  name       text not null,
+  created_at text not null,
+  updated_at text not null
+);
+
+create table if not exists notes (
+  id              text primary key,
+  kind            text not null,
+  body            text not null,
+  devotion_day_id text,
+  book            integer,
+  chapter         integer,
+  verse_start     integer,
+  verse_end       integer,
+  folder_id       text,
+  created_at      text not null,
+  updated_at      text not null
+);
+create index if not exists notes_updated on notes (updated_at desc);
+create index if not exists notes_verse on notes (book, chapter);
+create index if not exists notes_day on notes (devotion_day_id);
 `

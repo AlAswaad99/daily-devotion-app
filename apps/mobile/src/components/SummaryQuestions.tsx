@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import type { Language } from '@abide/domain'
 import { CtaGradient } from './Backdrop'
 import { ReflectionField } from './ReflectionField'
+import { isBlank } from '../lib/rich-text'
 import { lineHeightFor, translate } from '../lib/i18n'
 import { fonts, theme, themedStyles } from '../lib/theme'
 
@@ -36,7 +37,7 @@ export function SummaryQuestions({
   language: Language
 }) {
   const f = fonts(language)
-  const answered = questions.filter((q) => (answers[q.ordinal] ?? '').trim().length > 0).length
+  const answered = questions.filter((q) => !isBlank(answers[q.ordinal])).length
   const ratio = questions.length === 0 ? 0 : answered / questions.length
 
   return (
@@ -56,7 +57,7 @@ export function SummaryQuestions({
 
       {questions.map((question) => {
         const value = answers[question.ordinal] ?? ''
-        const done = value.trim().length > 0
+        const done = !isBlank(value)
         return (
           <View key={question.ordinal} style={styles.card}>
             <View style={styles.head}>
@@ -82,7 +83,8 @@ export function SummaryQuestions({
               value={value}
               onSave={(text) => onAnswer(question.ordinal, text)}
               placeholder={translate('answerPlaceholder', language)}
-              inputStyle={styles.field}
+              minHeight={76}
+              fontSize={15.5}
             />
           </View>
         )
@@ -134,13 +136,4 @@ const styles = themedStyles(() => StyleSheet.create({
   chipText: { fontSize: 12, color: theme.color.inkDeep },
   chipTextOff: { color: theme.color.kicker },
   question: { flex: 1, fontSize: 16.5, color: theme.color.ink },
-
-  /* Inset rather than raised: it sits inside a card that is already white. */
-  field: {
-    minHeight: 76,
-    paddingVertical: 11,
-    paddingHorizontal: 13,
-    fontSize: 15.5,
-    backgroundColor: theme.color.field,
-  },
 }))

@@ -33,7 +33,7 @@ export interface CalendarCell {
 }
 
 /** Sunday first, matching `getUTCDay`. */
-const WEEKDAY_HEADS: Record<Language, readonly string[]> = {
+export const WEEKDAY_HEADS: Record<Language, readonly string[]> = {
   en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
   am: ['እ', 'ሰ', 'ማ', 'ረ', 'ሐ', 'ዓ', 'ቅ'],
 }
@@ -166,7 +166,7 @@ export function StreakCalendar({
  * The day number's colour, from the design's own four cases: today, read, missed, and
  * everything outside the member's record.
  */
-function numberColour(state: DayFace | undefined, isToday: boolean): string {
+export function numberColour(state: DayFace | undefined, isToday: boolean): string {
   if (isToday) return theme.color.accentPale
   if (state === undefined || state === 'future' || state === 'preJoin') return theme.color.calDim
   return state === 'missed' ? theme.color.missedSoft : theme.color.calRead
@@ -181,7 +181,7 @@ function numberColour(state: DayFace | undefined, isToday: boolean): string {
  * the rest of the app uses for a rescued streak rather than being flattened into the
  * lime of a day that was simply read.
  */
-function CellFace({ state }: { state?: DayFace | undefined }) {
+export function CellFace({ state }: { state?: DayFace | undefined }) {
   if (state === undefined || state === 'future' || state === 'preJoin') {
     return <View style={styles.faceSlot} />
   }

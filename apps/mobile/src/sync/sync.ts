@@ -1,6 +1,7 @@
 import * as Network from 'expo-network'
 import { supabase } from '../lib/supabase'
 import { log } from '../lib/log'
+import { asHighlightColour } from '../lib/highlight-colours'
 import { markSynced, storePulled, type PrayerSession as PrayerSessionRow } from '../data/prayer'
 import {
   getDatabase, getMeta, setMeta, META_LAST_PULL, META_SERVER_TIME, META_STREAK, META_TODAY,
@@ -89,6 +90,7 @@ async function run(full: boolean): Promise<SyncResult> {
 
 /** Entities with their own server functions, so `sync_outbox` never has to know about them. */
 const READER_ENTITIES = new Set<string>(['highlight', 'bookmark'])
+const NOTES_ENTITIES = new Set<string>(['note', 'note_folder'])
 
 /** One flush at a time: a debounced `flushSoon` and a full sync must not send the same rows twice. */
 let flushRun: Promise<number> | null = null
@@ -125,12 +127,16 @@ export function flushSoon(delayMs = 3000): void {
 }
 
 /**
- * Highlights and bookmarks. A server that has not had the migration yet answers "no such
- * function"; that is not the rows' fault, so it does not count against them — they wait.
+ * Entities that go to a function of their own (reader marks, notes). A server that has not had
+ * the migration yet answers "no such function"; that is not the rows' fault, so it does not count
+ * against them — they wait.
  */
-async function flushReader(items: Awaited<ReturnType<typeof pending>>): Promise<number> {
+async function flushTo(
+  rpc: 'sync_reader_data' | 'sync_notes_data',
+  items: Awaited<ReturnType<typeof pending>>,
+): Promise<number> {
   if (items.length === 0) return 0
-  const { data, error } = await supabase.rpc('sync_reader_data', {
+  const { data, error } = await supabase.rpc(rpc, {
     p_items: items.map((i) => ({
       client_id: i.client_id,
       entity: i.entity,
@@ -141,14 +147,14 @@ async function flushReader(items: Awaited<ReturnType<typeof pending>>): Promise<
 
   if (error) {
     const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message)
-    if (missing) log.info('sync', 'reader sync is not on the server yet; keeping the marks queued')
+    if (missing) log.info('sync', `${rpc} is not on the server yet; keeping the items queued`)
     else await recordFailure(items.map((i) => i.client_id), error.message)
     return 0
   }
 
   const result = data as { rejected?: Array<{ client_id: string }> }
   const rejectedIds = (result.rejected ?? []).map((r) => r.client_id).filter(Boolean)
-  await reject(rejectedIds, 'server rejected reader mark')
+  await reject(rejectedIds, `server rejected ${rpc} item`)
   const accepted = items.map((i) => i.client_id).filter((id) => !rejectedIds.includes(id))
   await remove(accepted)
   return accepted.length
@@ -159,13 +165,15 @@ async function doFlush(): Promise<number> {
   if (all.length === 0) return 0
 
   const readerItems = all.filter((i) => READER_ENTITIES.has(i.entity))
-  const items = all.filter((i) => !READER_ENTITIES.has(i.entity))
+  const notesItems = all.filter((i) => NOTES_ENTITIES.has(i.entity))
+  const items = all.filter((i) => !READER_ENTITIES.has(i.entity) && !NOTES_ENTITIES.has(i.entity))
 
   let sentReader = 0
   try {
-    sentReader = await flushReader(readerItems)
+    sentReader = await flushTo('sync_reader_data', readerItems)
+    sentReader += await flushTo('sync_notes_data', notesItems)
   } catch (error) {
-    log.info('sync', 'reader marks did not send', {
+    log.info('sync', 'reader marks and notes did not send', {
       message: error instanceof Error ? error.message : String(error),
     })
   }
@@ -263,6 +271,7 @@ async function pull(full: boolean): Promise<number> {
   }
 
   await pullReaderData()
+  await pullNotesData()
 
   const payload = data as {
     server_time: string
@@ -441,7 +450,7 @@ async function pullReaderData(): Promise<void> {
 
   const result = data as {
     server_time: string
-    highlights: Array<{ book: number; chapter: number; verse: number; deleted: boolean }>
+    highlights: Array<{ book: number; chapter: number; verse: number; color?: string; deleted: boolean }>
     bookmarks: Array<{ book: number; chapter: number; deleted: boolean; updated_at: string }>
   }
   const db = await getDatabase()
@@ -450,7 +459,12 @@ async function pullReaderData(): Promise<void> {
     if (h.deleted) {
       await db.runAsync('delete from highlights where book = ? and chapter = ? and verse = ?', h.book, h.chapter, h.verse)
     } else {
-      await db.runAsync('insert or ignore into highlights (book, chapter, verse) values (?, ?, ?)', h.book, h.chapter, h.verse)
+      // Replaced, not ignored: a recolour made on another phone has to change this one.
+      await db.runAsync(
+        `insert into highlights (book, chapter, verse, color) values (?, ?, ?, ?)
+         on conflict(book, chapter, verse) do update set color = excluded.color`,
+        h.book, h.chapter, h.verse, asHighlightColour(h.color),
+      )
     }
   }
   for (const b of result.bookmarks ?? []) {
@@ -465,4 +479,87 @@ async function pullReaderData(): Promise<void> {
   }
 
   if (result.server_time) await setMeta(META_READER_PULL, result.server_time)
+}
+
+const META_NOTES_PULL = 'notes_last_pull'
+
+interface PulledFolder { id: string; name: string; deleted: boolean; created_at: string; updated_at: string }
+interface PulledNote {
+  id: string
+  kind: string
+  body: string
+  devotion_day_id: string | null
+  book: number | null
+  chapter: number | null
+  verse_start: number | null
+  verse_end: number | null
+  folder_id: string | null
+  deleted: boolean
+  created_at: string
+  updated_at: string
+}
+
+/**
+ * Brings the phone's notes and folders level with the account's, removals included.
+ *
+ * Last write wins, per row, on `updated_at`: a row the phone has changed more recently is kept,
+ * and a row that is still waiting in the outbox is left strictly alone, since the server has not
+ * heard of the change yet and its copy is the older one. A failure is not fatal, and a server
+ * without the migration simply has nothing to say.
+ */
+async function pullNotesData(): Promise<void> {
+  const since = await getMeta(META_NOTES_PULL)
+  const { data, error } = await supabase.rpc('pull_notes_data', { p_since: since })
+  if (error) {
+    log.info('sync', 'notes did not pull', { message: error.message })
+    return
+  }
+
+  const result = data as { server_time: string; folders: PulledFolder[]; notes: PulledNote[] }
+  const db = await getDatabase()
+
+  const queued = new Set<string>()
+  for (const item of await pending(1000)) {
+    if (item.entity === 'note' || item.entity === 'note_folder') {
+      queued.add(String((item.payload as { id?: string }).id ?? ''))
+    }
+  }
+
+  for (const f of result.folders ?? []) {
+    if (queued.has(f.id)) continue
+    const mine = await db.getFirstAsync<{ updated_at: string }>('select updated_at from note_folders where id = ?', f.id)
+    if (mine && mine.updated_at >= f.updated_at) continue
+    if (f.deleted) {
+      await db.runAsync('delete from note_folders where id = ?', f.id)
+    } else {
+      await db.runAsync(
+        `insert into note_folders (id, name, created_at, updated_at) values (?, ?, ?, ?)
+         on conflict(id) do update set name = excluded.name, updated_at = excluded.updated_at`,
+        f.id, f.name, f.created_at, f.updated_at,
+      )
+    }
+  }
+
+  for (const n of result.notes ?? []) {
+    if (queued.has(n.id)) continue
+    const mine = await db.getFirstAsync<{ updated_at: string }>('select updated_at from notes where id = ?', n.id)
+    if (mine && mine.updated_at >= n.updated_at) continue
+    if (n.deleted) {
+      await db.runAsync('delete from notes where id = ?', n.id)
+    } else {
+      await db.runAsync(
+        `insert into notes (id, kind, body, devotion_day_id, book, chapter, verse_start, verse_end,
+           folder_id, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict(id) do update set
+           body = excluded.body, folder_id = excluded.folder_id, book = excluded.book,
+           chapter = excluded.chapter, verse_start = excluded.verse_start,
+           verse_end = excluded.verse_end, updated_at = excluded.updated_at`,
+        n.id, n.kind, n.body, n.devotion_day_id, n.book, n.chapter, n.verse_start, n.verse_end,
+        n.folder_id, n.created_at, n.updated_at,
+      )
+    }
+  }
+
+  if (result.server_time) await setMeta(META_NOTES_PULL, result.server_time)
 }

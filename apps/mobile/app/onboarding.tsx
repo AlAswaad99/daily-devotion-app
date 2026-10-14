@@ -7,6 +7,7 @@ import { DevotionTime } from '../src/components/onboarding/DevotionTime'
 import { NotificationPreview } from '../src/components/onboarding/NotificationPreview'
 import { CodeEntry, CODE_LENGTH } from '../src/components/onboarding/CodeEntry'
 import { OnboardingChrome } from '../src/components/onboarding/Chrome'
+import { ElfieTour } from '../src/components/ElfieTour'
 import { supabase } from '../src/lib/supabase'
 import { useSession } from '../src/lib/session'
 import { useProfile } from '../src/lib/profile'
@@ -14,6 +15,7 @@ import { translate } from '../src/lib/i18n'
 import { log } from '../src/lib/log'
 import { registerForPushNotifications, setAllPreferences } from '../src/lib/notifications'
 import { LANGUAGE_KEY } from '../src/lib/language'
+import { TOUR_SEEN_KEY } from '../src/lib/tour'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { getAudit, useAudit } from '../src/lib/audit'
 import { useScheme } from '../src/lib/theme-provider'
@@ -51,6 +53,8 @@ export default function Onboarding() {
   const [remDuration, setRemDuration] = useState(seed.remDuration ?? 30)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /* The tour is offered once, before anything is asked of the member; null until we know. */
+  const [tourOpen, setTourOpen] = useState<boolean | null>(null)
 
   /* Audit mode again: a second link lands on this same mounted screen, so re-seed. */
   useEffect(() => {
@@ -61,6 +65,20 @@ export default function Onboarding() {
     setRemStart(audit.remStart ?? PART_STARTS.morning)
     setRemDuration(audit.remDuration ?? 30)
   }, [audit])
+
+  useEffect(() => {
+    void AsyncStorage.getItem(TOUR_SEEN_KEY).then((seen) => {
+      // Audit mode opens a given step directly, which a tour would only be in the way of.
+      setTourOpen(seen === null && seed.step === undefined)
+    })
+    // Once, on arrival: `seed` is read from the launch link and does not change under us.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const finishTour = () => {
+    setTourOpen(false)
+    void AsyncStorage.setItem(TOUR_SEEN_KEY, '1')
+  }
 
   // Carry over the choice made on Welcome rather than asking twice.
   useEffect(() => {
@@ -168,8 +186,13 @@ export default function Onboarding() {
     else setStep((step - 1) as 1 | 2)
   }
 
+  const tour = (
+    <ElfieTour visible={tourOpen === true} language={language} onClose={finishTour} />
+  )
+
   if (step === 1) {
     return (
+      <>
       <OnboardingChrome
         language={language}
         onLanguage={chooseLanguage}
@@ -184,6 +207,8 @@ export default function Onboarding() {
       >
         <CodeEntry value={joinCode} onChange={setJoinCode} language={language} />
       </OnboardingChrome>
+      {tour}
+      </>
     )
   }
 

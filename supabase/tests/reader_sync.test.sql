@@ -4,7 +4,7 @@
 -- beat an addition made earlier on another — and an old removal lose to a newer addition.
 
 begin;
-select plan(10);
+select plan(13);
 
 set local role postgres;
 
@@ -89,6 +89,42 @@ select is(
     jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'mystery', 'op', 'upsert',
       'payload', '{}'::jsonb))) -> 'rejected' -> 0 ->> 'reason',
   'unknown_entity', 'an unknown entity is rejected');
+
+
+-- Highlight colours: a colour is stored and pulled back, a recolour is a later edit that wins, an
+-- older recolour does not, and an unknown or missing colour is yellow rather than a refusal.
+select sync_reader_data(jsonb_build_array(
+  jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'highlight', 'op', 'upsert',
+    'payload', jsonb_build_object('book', 40, 'chapter', 5, 'verse', 3, 'color', 'blue',
+      'at', now() - interval '2 hours')),
+  jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'highlight', 'op', 'upsert',
+    'payload', jsonb_build_object('book', 40, 'chapter', 5, 'verse', 4, 'color', 'chartreuse',
+      'at', now() - interval '2 hours')),
+  jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'highlight', 'op', 'upsert',
+    'payload', jsonb_build_object('book', 40, 'chapter', 5, 'verse', 5,
+      'at', now() - interval '2 hours'))));
+select is(
+  (select color from reader_highlights where book = 40 and chapter = 5 and verse = 3
+     and user_id = 'e0000000-0000-4000-8000-00000000000a'),
+  'blue', 'a highlight keeps the colour it was made in');
+select is(
+  (select string_agg(color, ',' order by verse) from reader_highlights
+    where book = 40 and chapter = 5 and verse in (4, 5)
+      and user_id = 'e0000000-0000-4000-8000-00000000000a'),
+  'yellow,yellow', 'an unknown colour, or none, is yellow');
+
+select sync_reader_data(jsonb_build_array(
+  jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'highlight', 'op', 'upsert',
+    'payload', jsonb_build_object('book', 40, 'chapter', 5, 'verse', 3, 'color', 'pink',
+      'at', now() - interval '1 hour'))));
+select sync_reader_data(jsonb_build_array(
+  jsonb_build_object('client_id', gen_random_uuid(), 'entity', 'highlight', 'op', 'upsert',
+    'payload', jsonb_build_object('book', 40, 'chapter', 5, 'verse', 3, 'color', 'green',
+      'at', now() - interval '90 minutes'))));
+select is(
+  (select h ->> 'color' from jsonb_array_elements(pull_reader_data(null) -> 'highlights') h
+    where (h ->> 'verse')::int = 3 and (h ->> 'chapter')::int = 5),
+  'pink', 'a later recolour wins, an older one does not undo it, and the colour is pulled');
 
 -- Private to the member.
 select set_config('request.jwt.claims',

@@ -1,8 +1,10 @@
 import { eligibleRepairs, toEthiopic, type RepairRule } from '@abide/domain'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +15,8 @@ import { alert } from '../src/lib/alert'
 import { InkBackdrop } from '../src/components/Backdrop'
 import { Flame } from '../src/components/Flame'
 import { StreakCalendar, type CalendarCell } from '../src/components/StreakCalendar'
+import { StreakStrip } from '../src/components/StreakStrip'
+import { isStripLength, type StripLength } from '../src/lib/streak-days'
 import { Kicker, Numeral, ScreenHeader, UiText } from '../src/components/ui'
 import {
   getAllCompletions,
@@ -47,6 +51,9 @@ type CellState = 'counted' | 'repaired' | 'backfilled' | 'missed' | 'future' | '
  * flicker out of phase — because the same shape has to carry three states: burning,
  * fading, and gone out with smoke rising off it. An emoji could carry one.
  */
+/** The member's choice of 3 or 7 days, kept on this phone. */
+const STRIP_KEY = 'abide.streakDays'
+
 export default function Streak() {
   /* Re-render when the colour theme or scheme changes. */
   useScheme()
@@ -61,6 +68,23 @@ export default function Streak() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [month, setMonth] = useState<{ year: number; month: number } | null>(null)
+  /** How many recent days the strip shows, and whether the full month is open instead. */
+  const [stripLength, setStripLength] = useState<StripLength>(7)
+  const [showMonth, setShowMonth] = useState(false)
+
+  useEffect(() => {
+    void AsyncStorage.getItem(STRIP_KEY)
+      .then((stored) => {
+        const n = Number(stored)
+        if (isStripLength(n)) setStripLength(n)
+      })
+      .catch(() => {})
+  }, [])
+
+  const chooseStripLength = (next: StripLength) => {
+    setStripLength(next)
+    void AsyncStorage.setItem(STRIP_KEY, String(next)).catch(() => {})
+  }
 
   // Local reads only: the calendar is as complete offline as it is online.
   const load = useCallback(async () => {
@@ -333,15 +357,38 @@ export default function Streak() {
         )}
 
         <View style={styles.calendarCard}>
-          <StreakCalendar
-            month={month}
-            onMonth={setMonth}
-            currentMonth={currentMonth}
-            cells={byDate}
-            today={today}
-            language={language}
-            onOpenDay={(id) => router.push(`/day/${id}`)}
-          />
+          {showMonth || !today ? (
+            <StreakCalendar
+              month={month}
+              onMonth={setMonth}
+              currentMonth={currentMonth}
+              cells={byDate}
+              today={today}
+              language={language}
+              onOpenDay={(id) => router.push(`/day/${id}`)}
+            />
+          ) : (
+            <StreakStrip
+              cells={byDate}
+              today={today}
+              length={stripLength}
+              onLength={chooseStripLength}
+              language={language}
+              onOpenDay={(id) => router.push(`/day/${id}`)}
+            />
+          )}
+
+          {today && (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.monthLink}
+              onPress={() => setShowMonth((open) => !open)}
+            >
+              <Text style={[styles.monthLinkText, { fontFamily: f.label }]}>
+                {t(showMonth ? 'streakBackToRecent' : 'streakFullMonth')}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -417,6 +464,8 @@ const styles = themedStyles(() => StyleSheet.create({
   tileLabel: { marginTop: 3 },
 
   offline: { textAlign: 'center', marginTop: 14 },
+  monthLink: { alignSelf: 'center', marginTop: 14, paddingVertical: 8, paddingHorizontal: 14 },
+  monthLinkText: { fontSize: 12.5, color: theme.color.accentBright },
   repairOffline: { textAlign: 'center', marginTop: 8, paddingHorizontal: 24 },
 
   repair: {

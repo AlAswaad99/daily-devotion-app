@@ -1,7 +1,7 @@
 import { formatRef } from '@abide/content'
 import { meetsCompletionBar } from '@abide/domain'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -35,7 +35,9 @@ import {
   toggleFavourite,
   type LocalDay,
 } from '../../src/data/repository'
+import { listDevotionNotes, listVerseNotesWithin, type Note } from '../../src/data/notes'
 import { WEEKDAYS, translate } from '../../src/lib/i18n'
+import { notePreview, spanOf, spanRef } from '../../src/lib/notes-model'
 import { log } from '../../src/lib/log'
 import { useProfile } from '../../src/lib/profile'
 import { fonts, theme, themedStyles, tint } from '../../src/lib/theme'
@@ -71,6 +73,9 @@ export default function DevotionDetail() {
   const [completedMethod, setCompletedMethod] = useState<string | null>(null)
   const [reflections, setReflections] = useState<Record<number, string>>({})
   const [favourite, setFavourite] = useState(false)
+  /** Notes the member added beside the reflection, and their verse notes on this passage. */
+  const [notes, setNotes] = useState<Note[]>([])
+  const [passageNotes, setPassageNotes] = useState<Note[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -123,6 +128,28 @@ export default function DevotionDetail() {
       cancelled = true
     }
   }, [id])
+
+  /* Reloaded whenever the page is shown again, so a note written and saved is already here. */
+  const passage = day?.passage ?? null
+  useFocusEffect(
+    useCallback(() => {
+      if (!id) return
+      let cancelled = false
+      void (async () => {
+        const [added, near] = await Promise.all([
+          // The devotion reads whether or not its notes can be loaded.
+          listDevotionNotes(id).catch(() => [] as Note[]),
+          passage ? listVerseNotesWithin(passage).catch(() => [] as Note[]) : Promise.resolve([] as Note[]),
+        ])
+        if (cancelled) return
+        setNotes(added)
+        setPassageNotes(near)
+      })()
+      return () => {
+        cancelled = true
+      }
+    }, [id, passage]),
+  )
 
   // Reading time is checkpointed locally every 10s, so closing the app halfway
   // through a devotion does not reset the progress toward the completion bar.
@@ -508,6 +535,65 @@ export default function DevotionDetail() {
                   </View>
                 </View>
               )}
+
+              {/* What the member has added beside the reflection, and their notes on these verses. */}
+              <View style={styles.section}>
+                <SectionTitle icon="note" language={language}>
+                  {t('devotionNotesTitle')}
+                </SectionTitle>
+                {notes.map((n) => (
+                  <Pressable
+                    key={n.id}
+                    accessibilityRole="button"
+                    style={styles.noteRow}
+                    onPress={() => router.push(`/note/${n.id}`)}
+                  >
+                    <Text style={[styles.noteRowText, { fontFamily: f.body }]} numberOfLines={3}>
+                      {notePreview(n, 200)}
+                    </Text>
+                    <Icon name="chevronRight" size={14} colour={theme.color.inkMuted} />
+                  </Pressable>
+                ))}
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.noteAdd}
+                  onPress={() =>
+                    router.push({ pathname: '/note/[id]', params: { id: 'new', kind: 'devotion', day: day.id } })
+                  }
+                >
+                  <Icon name="plus" size={16} colour={theme.color.accentDeep} />
+                  <Text style={[styles.noteAddText, { fontFamily: f.uiMedium }]}>{t('devotionNoteAdd')}</Text>
+                </Pressable>
+
+                {passageNotes.length > 0 && (
+                  <View style={styles.passageNotes}>
+                    <Kicker language={language}>{t('noteRelatedVerseNotes')}</Kicker>
+                    {passageNotes.map((n) => {
+                      const span = spanOf(n)
+                      return (
+                        <Pressable
+                          key={n.id}
+                          accessibilityRole="button"
+                          style={styles.noteRow}
+                          onPress={() => router.push(`/note/${n.id}`)}
+                        >
+                          <View style={styles.noteRowMain}>
+                            {span !== null && (
+                              <Text style={[styles.noteRowRef, { fontFamily: f.label }]}>
+                                {formatRef(spanRef(span), readerLanguage)}
+                              </Text>
+                            )}
+                            <Text style={[styles.noteRowText, { fontFamily: f.body }]} numberOfLines={2}>
+                              {notePreview(n, 140)}
+                            </Text>
+                          </View>
+                          <Icon name="chevronRight" size={14} colour={theme.color.inkMuted} />
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                )}
+              </View>
             </>
           )}
 
@@ -654,6 +740,32 @@ const styles = themedStyles(() =>
       backgroundColor: theme.color.tagBg,
     },
     refChipText: { fontSize: 12, color: theme.color.accentDeep },
+    noteRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: theme.radius.md,
+      backgroundColor: theme.color.surface,
+      borderWidth: 1,
+      borderColor: theme.color.line,
+    },
+    noteRowMain: { flex: 1, gap: 2 },
+    noteRowRef: { fontSize: 11.5, color: theme.color.accent },
+    noteRowText: { flex: 1, fontSize: 15, color: theme.color.inkBody },
+    noteAdd: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      borderRadius: theme.radius.pillSoft,
+      backgroundColor: theme.color.tagBg,
+    },
+    noteAddText: { fontSize: 13.5, color: theme.color.accentDeep },
+    passageNotes: { gap: 8, marginTop: 6 },
 
     summary: { marginTop: 22 },
 

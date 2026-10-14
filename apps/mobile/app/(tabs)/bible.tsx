@@ -25,8 +25,15 @@ import {
   toggleBookmark,
 } from '../../src/data/reader'
 import { useScheme } from '../../src/lib/theme-provider'
+import type { StringKey } from '../../src/lib/i18n'
 import { ThemeToggleButton } from '../../src/components/ThemeControls'
 import { LanguageToggle } from '../../src/components/LanguageToggle'
+import { OptionSheet, type SheetOption } from '../../src/components/notes/OptionSheet'
+import { listVerseNotes, type Note } from '../../src/data/notes'
+import { coversVerse, extendSelection, notePreview } from '../../src/lib/notes-model'
+import {
+  HIGHLIGHT_COLOURS, HIGHLIGHT_DOT, HIGHLIGHT_WASH, sharedColour, type HighlightColour,
+} from '../../src/lib/highlight-colours'
 
 /**
  * The reader.
@@ -39,6 +46,15 @@ import { LanguageToggle } from '../../src/components/LanguageToggle'
  * broken — it says the passage can be opened elsewhere and offers to do it. That is
  * the shipping path until Biblica grants permission, not a fallback for errors.
  */
+/** Spoken names of the colour dots, for screen readers. */
+const COLOUR_LABEL = {
+  yellow: 'colourYellow',
+  green: 'colourGreen',
+  blue: 'colourBlue',
+  pink: 'colourPink',
+  purple: 'colourPurple',
+} as const satisfies Record<HighlightColour, StringKey>
+
 export default function Bible() {
   useScheme()
   const { profile, language, t, updateProfile } = useProfile()
@@ -70,8 +86,14 @@ export default function Bible() {
   const [chapter, setChapter] = useState(1)
   const [chapters, setChapters] = useState(0)
   const [verses, setVerses] = useState<Verse[]>([])
-  const [highlights, setHighlights] = useState<Set<number>>(new Set())
+  const [highlights, setHighlights] = useState<Map<number, HighlightColour>>(new Map())
   const [bookmarked, setBookmarked] = useState(false)
+  /** This chapter's verse notes, for the markers and the notes behind a selection. */
+  const [verseNotes, setVerseNotes] = useState<Note[]>([])
+  /** The verses being worked on: the first tap anchors, later taps stretch the range. */
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const [selection, setSelection] = useState<[number, number] | null>(null)
+  const [choosingNote, setChoosingNote] = useState<Note[] | null>(null)
   const [scale, setScale] = useState(1)
   const [target, setTarget] = useState<number | null>(null)
   /** The last verse of the linked passage; `target` is its first. */
@@ -132,26 +154,37 @@ export default function Bible() {
 
   const load = useCallback(async () => {
     if (!translation) return
-    const [rows, count, marks, mark] = await Promise.all([
+    const [rows, count, marks, mark, written] = await Promise.all([
       chapterVerses(translation.code, book, chapter),
       chapterCount(translation.code, book),
       listHighlights(book, chapter),
       isBookmarked(book, chapter),
+      // A note marker is extra: the chapter must read even when the notes cannot be.
+      listVerseNotes(book, chapter).catch(() => [] as Note[]),
     ])
     setVerses(rows)
     setChapters(count)
-    setHighlights(new Set(marks))
+    setHighlights(marks)
     setBookmarked(mark)
+    setVerseNotes(written)
   }, [translation, book, chapter])
 
   useEffect(() => {
     void load()
   }, [load])
 
+  /* Coming back from writing a note: its marker should already be on the verse. */
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+    }, [load]),
+  )
+
   /* Drive the shared switch while this tab is showing. */
   useEffect(() => {
-    setHidden(!navVisible)
-  }, [navVisible, setHidden])
+    /* The action bar takes the nav's place while verses are selected. */
+    setHidden(!navVisible || selection !== null)
+  }, [navVisible, selection, setHidden])
 
   /*
    * Always give the bar back the moment this tab loses focus, not just on
@@ -212,7 +245,13 @@ export default function Bible() {
     return () => timers.forEach(clearTimeout)
   }, [target, verses])
 
+  const clearSelection = () => {
+    setAnchor(null)
+    setSelection(null)
+  }
+
   const go = (nextBook: number, nextChapter: number) => {
+    clearSelection()
     setBook(nextBook)
     setChapter(nextChapter)
     setTarget(null)
@@ -249,6 +288,69 @@ export default function Bible() {
       if (!far && !quick) return
       step(e.translationX < 0 ? 1 : -1)
     })
+
+  /* ------------------------------------------------------ selected verses */
+  const selectedVerses = selection === null
+    ? []
+    : verses.filter((v) => v.verse >= selection[0] && v.verse <= selection[1]).map((v) => v.verse)
+  const chosenColour = sharedColour(selectedVerses, highlights)
+  const anyHighlighted = selectedVerses.some((v) => highlights.has(v))
+  const notesOnSelection = selection === null
+    ? []
+    : verseNotes.filter((n) => n.verse_start !== null && n.verse_end !== null &&
+        n.verse_start <= selection[1] && n.verse_end >= selection[0])
+
+  /*
+   * A colour from the bar. Choosing the colour the whole selection already has takes it off, so
+   * the same dot that put the highlight on is the one that removes it; the slashed dot removes
+   * whatever is there.
+   */
+  const applyColour = async (colour: HighlightColour | null) => {
+    const next = colour !== null && colour === chosenColour ? null : colour
+    for (const verse of selectedVerses) await setHighlight(book, chapter, verse, next)
+    setHighlights((prev) => {
+      const map = new Map(prev)
+      for (const verse of selectedVerses) {
+        if (next === null) map.delete(verse)
+        else map.set(verse, next)
+      }
+      return map
+    })
+  }
+
+  const addNote = () => {
+    if (selection === null) return
+    const [vs, ve] = selection
+    clearSelection()
+    router.push({
+      pathname: '/note/[id]',
+      params: { id: 'new', kind: 'verse', book: String(book), chapter: String(chapter), vs: String(vs), ve: String(ve) },
+    })
+  }
+
+  /** One note opens straight away; several are listed to choose from. */
+  const openNotes = (list: Note[]) => {
+    if (list.length === 1) {
+      clearSelection()
+      router.push(`/note/${list[0]!.id}`)
+    } else if (list.length > 1) {
+      setChoosingNote(list)
+    }
+  }
+
+  const noteOptions: SheetOption[] = (choosingNote ?? []).map((n) => {
+    const option: SheetOption = {
+      key: n.id,
+      label: notePreview(n, 90) || t('noteKickerCustom'),
+      icon: 'note',
+    }
+    if (n.verse_start !== null) {
+      option.hint = n.verse_end === n.verse_start
+        ? `${chapter}:${n.verse_start}`
+        : `${chapter}:${n.verse_start}–${n.verse_end}`
+    }
+    return option
+  })
 
   const onChangeScale = (next: number) => {
     setScale(next)
@@ -433,54 +535,149 @@ export default function Bible() {
             </Pressable>
           </View>
         }
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={async () => {
-              const on = !highlights.has(item.verse)
-              await setHighlight(book, chapter, item.verse, on)
-              setHighlights((prev) => {
-                const next = new Set(prev)
-                if (on) next.add(item.verse)
-                else next.delete(item.verse)
-                return next
-              })
-            }}
-            style={[
-              styles.verseRow,
-              highlights.has(item.verse) && styles.verseHighlighted,
-              target !== null && item.verse >= target && item.verse <= (targetEnd ?? target) &&
-                styles.verseTarget,
-            ]}
-          >
-            {/*
-              * One paragraph per verse, with the number set into the first line —
-              * not a number column beside a text column. The design sets scripture as
-              * prose, and a two-column row put every verse's first line on its own
-              * indent.
-              */}
-            <Text
-              style={[
-                styles.verseText,
-                {
-                  /* The reading face follows the *scripture* language, not the interface. */
-                  fontFamily: fonts(readerLanguage).body,
-                  fontSize: bodySize,
-                  lineHeight: Math.round(bodySize * 1.66),
-                },
-              ]}
-            >
-              <Text style={[styles.verseNumber, { fontFamily: f.labelStrong }]}>
-                {item.verse}
-              </Text>
-              {'  '}
-              {item.text}
-            </Text>
-          </Pressable>
-        )}
+        extraData={[selection, verseNotes, highlights]}
+        renderItem={({ item }) => {
+          const marked = verseNotes.filter((n) => coversVerse(n, book, chapter, item.verse))
+          const picked = selection !== null && item.verse >= selection[0] && item.verse <= selection[1]
+          return (
+            <View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: picked }}
+                onPress={() => {
+                  const next = extendSelection(anchor, selection, item.verse)
+                  setAnchor(next.anchor)
+                  setSelection(next.range)
+                }}
+                style={[
+                  styles.verseRow,
+                  highlights.has(item.verse) && { backgroundColor: HIGHLIGHT_WASH[highlights.get(item.verse)!] },
+                  target !== null && item.verse >= target && item.verse <= (targetEnd ?? target) &&
+                    styles.verseTarget,
+                  picked && styles.verseSelected,
+                  marked.length > 0 && styles.verseWithNote,
+                ]}
+              >
+                {/*
+                  * One paragraph per verse, with the number set into the first line —
+                  * not a number column beside a text column. The design sets scripture as
+                  * prose, and a two-column row put every verse first line on its own
+                  * indent.
+                  */}
+                <Text
+                  style={[
+                    styles.verseText,
+                    {
+                      /* The reading face follows the *scripture* language, not the interface. */
+                      fontFamily: fonts(readerLanguage).body,
+                      fontSize: bodySize,
+                      lineHeight: Math.round(bodySize * 1.66),
+                    },
+                  ]}
+                >
+                  <Text style={[styles.verseNumber, { fontFamily: f.labelStrong }]}>
+                    {item.verse}
+                  </Text>
+                  {'  '}
+                  {item.text}
+                </Text>
+              </Pressable>
+
+              {/* A note on this verse: a small mark at the edge; tapping it opens the note. */}
+              {marked.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('verseNoteMarker')}
+                  hitSlop={8}
+                  style={styles.noteMarker}
+                  onPress={() => openNotes(marked)}
+                >
+                  <Icon name="note" size={15} colour={theme.color.accent} />
+                </Pressable>
+              )}
+            </View>
+          )
+        }}
       />
       </View>
       </GestureDetector>
+
+      {selection !== null && (
+        <View style={[styles.actionBar, { bottom: insets.bottom + 14 }]}>
+          {/* Row one: the five colours, and the slashed dot that takes a highlight off. */}
+          <View style={styles.colourRow}>
+            {HIGHLIGHT_COLOURS.map((colour) => (
+              <Pressable
+                key={colour}
+                accessibilityRole="button"
+                accessibilityLabel={t(COLOUR_LABEL[colour])}
+                accessibilityState={{ selected: chosenColour === colour }}
+                hitSlop={6}
+                style={[
+                  styles.colourDot,
+                  { backgroundColor: HIGHLIGHT_DOT[colour] },
+                  chosenColour === colour && styles.colourDotOn,
+                ]}
+                onPress={() => void applyColour(colour)}
+              />
+            ))}
+            {anyHighlighted && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('verseUnhighlight')}
+                hitSlop={6}
+                style={[styles.colourDot, styles.colourDotNone]}
+                onPress={() => void applyColour(null)}
+              >
+                <Text style={styles.colourNone}>⊘</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('verseSelectionClear')}
+              hitSlop={8}
+              style={styles.actionClear}
+              onPress={clearSelection}
+            >
+              <Text style={styles.actionClearText}>✕</Text>
+            </Pressable>
+          </View>
+
+          {/* Row two: which verses, and the notes on them. */}
+          <View style={styles.actionRow}>
+            <Text style={[styles.actionRef, { fontFamily: f.label }]} numberOfLines={1}>
+              {selection[0] === selection[1]
+                ? `${chapter}:${selection[0]}`
+                : `${chapter}:${selection[0]}–${selection[1]}`}
+            </Text>
+            {notesOnSelection.length > 0 && (
+              <Pressable accessibilityRole="button" style={styles.actionButton} onPress={() => openNotes(notesOnSelection)}>
+                <Icon name="note" size={15} colour={theme.color.accentBright} />
+                <Text style={[styles.actionText, { fontFamily: f.label }]}>
+                  {notesOnSelection.length === 1 ? t('verseOpenNote') : String(notesOnSelection.length)}
+                </Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" style={[styles.actionButton, styles.actionPrimary]} onPress={addNote}>
+              <Icon name="plus" size={15} colour={theme.color.inkDeep} strokeWidth={2.6} />
+              <Text style={[styles.actionText, styles.actionPrimaryText, { fontFamily: f.label }]}>{t('verseAddNote')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      <OptionSheet
+        visible={choosingNote !== null}
+        title={t('verseNotesOn')}
+        language={language}
+        options={noteOptions}
+        onSelect={(id) => {
+          setChoosingNote(null)
+          clearSelection()
+          router.push(`/note/${id}`)
+        }}
+        onClose={() => setChoosingNote(null)}
+      />
 
       <ReaderSheet
         ref={optionsSheet}
@@ -593,8 +790,53 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 2,
     borderRadius: theme.radius.sm,
   },
-  verseHighlighted: { backgroundColor: 'rgba(246,188,69,.22)' },
   verseTarget: { backgroundColor: tint('rgba(94,126,51,.13)') },
+  verseSelected: { backgroundColor: tint('rgba(94,126,51,.28)') },
+  /* Room at the right edge for the note mark. */
+  verseWithNote: { paddingRight: 26 },
+  noteMarker: { position: 'absolute', right: -2, top: 4 },
+  actionBar: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    backgroundColor: theme.color.selected,
+    ...theme.shadow.cardBig,
+  },
+  colourRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  colourDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colourDotOn: { borderColor: '#FFFFFF' },
+  colourDotNone: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    borderColor: 'rgba(255,255,255,.35)',
+  },
+  colourNone: { fontSize: 17, lineHeight: 20, color: 'rgba(255,255,255,.8)' },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actionRef: { fontSize: 12, color: theme.color.onInkSecondary, minWidth: 44 },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 16,
+  },
+  actionText: { fontSize: 12.5, color: theme.color.accentBright },
+  actionPrimary: { backgroundColor: theme.color.accentBright, marginLeft: 'auto' },
+  actionPrimaryText: { color: theme.color.inkDeep },
+  actionClear: { marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 6 },
+  actionClearText: { fontSize: 15, color: theme.color.onInkSecondary },
   /*
    * Set inline, in the reading face. The size comes from the member's own scale, which
    * is why this style has no `fontSize` for a font to hang on.

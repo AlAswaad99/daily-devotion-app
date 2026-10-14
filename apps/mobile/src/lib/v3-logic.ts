@@ -1,6 +1,7 @@
 import type { Language, MinuteOfDay, PartOfDay, StreakSummary } from '@abide/domain'
 import { GREETINGS, MOTIVATIONS } from './i18n'
 import { getMeta, setMeta } from '../db/database'
+import { seededIndex } from './seeded'
 
 /**
  * The parts of the v3 prototype's logic class the app did not already have.
@@ -35,22 +36,6 @@ export const heroPartOfDay = (date = new Date()): PartOfDay => {
 
 /** Evening is the one sky bright enough that ink text reads better than paper text. */
 export const heroTextIsDark = (part: PartOfDay): boolean => part === 'evening'
-
-/**
- * A stable index into a list of n, seeded on a string.
- *
- * The prototype picks `Math.random()` once per mount, which in React Native would mean
- * a different greeting every time the tab is focused. Seeding on the ministry date
- * gives the same variety across days with none of the flicker within one.
- */
-function seededIndex(seed: string, n: number): number {
-  let hash = 2166136261
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
-  return Math.abs(hash) % n
-}
 
 export function greetingFor(
   part: PartOfDay,

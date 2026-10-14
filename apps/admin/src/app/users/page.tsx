@@ -33,22 +33,66 @@ interface Bucket {
   members: number
 }
 
+/** What an admin can see of how one member reads: when, and for how long. Never what they write. */
+interface Activity {
+  user_id: string
+  completions_60d: number
+  last_completed_at: string | null
+  usual_hour: number | null
+  median_seconds: number | null
+}
+
+interface Recent {
+  scheduled_date: string
+  completed_at: string
+  reading_seconds: number
+  method: 'live' | 'backfill' | 'repair'
+  confirmed_early: boolean
+}
+
+/** `6 AM`, `12 PM`: the hour as a person says it. */
+function hourLabel(hour: number): string {
+  const h = hour % 12 === 0 ? 12 : hour % 12
+  return `${h} ${hour < 12 ? 'AM' : 'PM'}`
+}
+
+/** 95 -> `1m 35s`; under a minute is just seconds; nothing recorded is a dash. */
+function minutes(seconds: number | null): string {
+  if (seconds === null || Number(seconds) <= 0) return '—'
+  const total = Math.round(Number(seconds))
+  if (total < 60) return `${total}s`
+  return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, '0')}s`
+}
+
+/** A moment, in ministry time: the day and the clock. */
+function moment(iso: string): { day: string; time: string } {
+  const at = new Date(iso)
+  const zone = { timeZone: 'Africa/Addis_Ababa' } as const
+  return {
+    day: at.toLocaleDateString('en-CA', zone),
+    time: at.toLocaleTimeString('en-GB', { ...zone, hour: '2-digit', minute: '2-digit' }),
+  }
+}
+
 const isExpired = (c: JoinCode) => c.expires_at !== null && new Date(c.expires_at) < new Date()
 
 async function fetchMembers(): Promise<{
   members: Member[]
   codes: JoinCode[]
   streaks: Bucket[]
+  activity: Map<string, Activity>
 }> {
-  const [{ data: m }, { data: c }, { data: s }] = await Promise.all([
+  const [{ data: m }, { data: c }, { data: s }, { data: a }] = await Promise.all([
     db
       .from('profiles')
       .select('id, display_name, role, ui_language, part_of_day, joined_on')
       .order('joined_on'),
     db.from('join_codes').select('code, max_uses, uses, expires_at, redeemed_by'),
     db.rpc('ministry_streaks'),
+    db.rpc('admin_member_activity'),
   ])
   return {
+    activity: new Map(((a as Activity[] | null) ?? []).map((row) => [row.user_id, row])),
     members: (m as Member[] | null) ?? [],
     codes: (c as JoinCode[] | null) ?? [],
     streaks: (s as Bucket[] | null) ?? [],
@@ -69,6 +113,8 @@ function UsersInner() {
   const [members, setMembers] = useState<Member[]>([])
   const [codes, setCodes] = useState<JoinCode[]>([])
   const [streaks, setStreaks] = useState<Bucket[]>([])
+  const [activity, setActivity] = useState<Map<string, Activity>>(new Map())
+  const [pattern, setPattern] = useState<{ member: Member; rows: Recent[] | null } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [sendingTo, setSendingTo] = useState<Member | null>(null)
@@ -83,6 +129,7 @@ function UsersInner() {
     setMembers(rows.members)
     setCodes(rows.codes)
     setStreaks(rows.streaks)
+    setActivity(rows.activity)
   }, [])
 
   useEffect(() => {
@@ -93,12 +140,20 @@ function UsersInner() {
         setMembers(rows.members)
         setCodes(rows.codes)
         setStreaks(rows.streaks)
+        setActivity(rows.activity)
       }
     })()
     return () => {
       cancelled = true
     }
   }, [])
+
+  /* A member's last completions: which day, at what time, for how long. */
+  const openPattern = async (member: Member) => {
+    setPattern({ member, rows: null })
+    const { data } = await db.rpc('admin_member_recent', { p_user: member.id, p_limit: 14 })
+    setPattern({ member, rows: (data as Recent[] | null) ?? [] })
+  }
 
   const setRole = async (member: Member, role: 'user' | 'admin') => {
     setBusy(member.id)
@@ -161,9 +216,10 @@ function UsersInner() {
         <div>
           <h1>Members</h1>
           <p className="page-sub">
-            Who is in this ministry and the codes they joined with. What people write is
-            not here and cannot be &mdash; the database gives an admin no way to read a
-            reflection, and no way to see one member&rsquo;s streak either.
+            Who is in this ministry and the codes they joined with, and when each member usually
+            reads and for how long. What people write is not here and cannot be &mdash; the
+            database gives an admin no way to read a reflection or a note. Members are told in
+            the app that their leaders can see when they finish a devotion.
           </p>
         </div>
       </div>
@@ -311,6 +367,10 @@ function UsersInner() {
                 <th>Joined</th>
                 <th>Reads in</th>
                 <th>Time of day</th>
+                <th>Usually reads</th>
+                <th>Median read</th>
+                <th>Last read</th>
+                <th></th>
                 <th></th>
                 <th className="r">Role</th>
               </tr>
@@ -343,6 +403,50 @@ function UsersInner() {
                     </span>
                   </td>
                   <td className="faint">{member.part_of_day}</td>
+                  {(() => {
+                    const a = activity.get(member.id)
+                    const last = a?.last_completed_at ? moment(a.last_completed_at) : null
+                    return (
+                      <>
+                        <td>
+                          {a?.usual_hour != null ? (
+                            <>
+                              <div style={{ fontSize: 12 }}>around {hourLabel(a.usual_hour)}</div>
+                              <div className="faint" style={{ fontSize: 10.5 }}>
+                                {a.completions_60d} in 60 days
+                              </div>
+                            </>
+                          ) : (
+                            <span className="faint">—</span>
+                          )}
+                        </td>
+                        <td className="mono" style={{ fontSize: 12 }}>
+                          {minutes(a?.median_seconds ?? null)}
+                        </td>
+                        <td>
+                          {last ? (
+                            <>
+                              <div style={{ fontSize: 12 }}>{last.day}</div>
+                              <div className="faint mono" style={{ fontSize: 10.5 }}>
+                                {last.time}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="faint">never</span>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            className="small"
+                            disabled={!a || a.last_completed_at === null}
+                            onClick={() => void openPattern(member)}
+                          >
+                            Recent
+                          </button>
+                        </td>
+                      </>
+                    )
+                  })()}
                   <td>
                     <button
                       className="small"
@@ -376,6 +480,50 @@ function UsersInner() {
           </table>
         )}
       </section>
+
+      {pattern && (
+        <Modal title={`${pattern.member.display_name} — recent reading`} width={560} onClose={() => setPattern(null)}>
+          {pattern.rows === null ? (
+            <p className="muted" style={{ margin: 0 }}>Loading…</p>
+          ) : pattern.rows.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>Nothing completed yet.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Devotion day</th>
+                  <th>Finished</th>
+                  <th>Read for</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {pattern.rows.map((r) => {
+                  const when = moment(r.completed_at)
+                  return (
+                    <tr key={`${r.scheduled_date}-${r.completed_at}`}>
+                      <td className="mono" style={{ fontSize: 12 }}>{r.scheduled_date}</td>
+                      <td>
+                        <span style={{ fontSize: 12 }}>{when.day}</span>{' '}
+                        <span className="faint mono" style={{ fontSize: 11 }}>{when.time}</span>
+                      </td>
+                      <td className="mono" style={{ fontSize: 12 }}>{minutes(r.reading_seconds)}</td>
+                      <td className="faint" style={{ fontSize: 11 }}>
+                        {r.method === 'backfill' ? 'caught up' : r.method === 'repair' ? 'repaired' : ''}
+                        {r.confirmed_early ? ' · finished early' : ''}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+          <p className="faint" style={{ fontSize: 11.5, margin: '10px 0 0' }}>
+            Times are ministry time. A devotion finished offline is shown at the moment the member
+            finished it, not when their phone next had signal.
+          </p>
+        </Modal>
+      )}
 
       {sendingTo && phoneError && (
         <Modal title="Send join code" onClose={() => setSendingTo(null)}>

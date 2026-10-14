@@ -25,6 +25,7 @@ import { LANGUAGE_KEY } from '../src/lib/language'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useScheme } from '../src/lib/theme-provider'
 import { PalettePicker, SchemePicker } from '../src/components/ThemeControls'
+import { ElfieTour } from '../src/components/ElfieTour'
 
 /**
  * Everything a member can change about their own account.
@@ -51,6 +52,7 @@ export default function Settings() {
   const [duration, setDuration] = useState(30)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -282,6 +284,19 @@ export default function Settings() {
           </View>
 
           <Section label={t('sectionAccount')} language={language}>
+            {/* Elfie's walk through the app, for anyone who skipped it or wants it again. */}
+            <Pressable accessibilityRole="button" style={styles.row} onPress={() => setTourOpen(true)}>
+              <View style={styles.rowText}>
+                <UiText language={language} size={15} colour={theme.color.ink} strong>
+                  {t('tourReplay')}
+                </UiText>
+                <UiText language={language} size={11.5} colour={theme.color.inkMuted} style={styles.rowSub}>
+                  {t('tourReplaySub')}
+                </UiText>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+            <View style={styles.divider} />
             <Pressable
               accessibilityRole="button"
               style={styles.row}
@@ -306,6 +321,11 @@ export default function Settings() {
             </Pressable>
           </Section>
 
+          {/* Said plainly where members look for what is private: what leaders can and cannot see. */}
+          <UiText language={language} size={12} colour={theme.color.inkMuted} style={styles.privacyNote}>
+            {t('privacyLeadersSee')}
+          </UiText>
+
           <View style={styles.footer}>
             {/*
               * The way back to the front door, for someone who wants to start over
@@ -327,6 +347,8 @@ export default function Settings() {
           </View>
         </View>
       </ScrollView>
+
+      <ElfieTour visible={tourOpen} language={language} onClose={() => setTourOpen(false)} />
     </View>
   )
 }
@@ -364,6 +386,7 @@ const styles = themedStyles(() => StyleSheet.create({
   section: { gap: 8 },
   sectionLabel: { paddingLeft: 6 },
   paletteHeading: { paddingLeft: 6, marginTop: 22, marginBottom: 10 },
+  privacyNote: { paddingHorizontal: 8, lineHeight: 18 },
   card: {},
 
   row: {
