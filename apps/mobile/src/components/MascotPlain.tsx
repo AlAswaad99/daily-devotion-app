@@ -27,7 +27,8 @@ import { theme } from '../lib/theme'
 import { useAudit } from '../lib/audit'
 import { MOVES, type MoveKey, type Mood } from '../lib/mascot-move-data'
 import { useMascotMoves } from '../lib/mascot-moves'
-import { visibleAccessory, type Accessory, type Pose } from '../lib/mascot-accessory'
+import { coversEyes, visibleAccessory, type Accessory, type Pose } from '../lib/mascot-accessory'
+import { useSeasonalAccessory } from '../lib/use-seasonal-accessory'
 
 export type { Mood, MoveKey }
 
@@ -111,6 +112,56 @@ export function AccessoryShapes({ kind }: { kind: Accessory }) {
           strokeLinecap="round"
           fill="none"
         />
+      </G>
+    )
+  }
+  if (kind === 'daisy') {
+    /* A crown of daisies along the top edge: yellow petals round a brown heart, with a leaf either side. */
+    const flower = (cx: number, cy: number, r: number) => (
+      <G key={`${cx}-${cy}`}>
+        {Array.from({ length: 9 }, (_, i) => {
+          const a = (2 * Math.PI * i) / 9
+          return (
+            <Ellipse
+              key={i}
+              cx={cx + Math.cos(a) * r * 0.62}
+              cy={cy + Math.sin(a) * r * 0.62}
+              rx={r * 0.36}
+              ry={r * 0.36}
+              fill="#FFC828"
+            />
+          )
+        })}
+        <Ellipse cx={cx} cy={cy} rx={r * 0.38} ry={r * 0.38} fill="#6E3C14" />
+      </G>
+    )
+    return (
+      <G>
+        <Path d="M40,18 C30,22 22,30 18,34 C30,34 38,30 44,22 Z" fill="#3C8C3C" />
+        <Path d="M110,18 C120,22 128,30 132,34 C120,34 112,30 106,22 Z" fill="#3C8C3C" />
+        {flower(32, 14, 13)}
+        {flower(118, 14, 13)}
+        {flower(75, 10, 15)}
+      </G>
+    )
+  }
+  if (kind === 'shamma') {
+    /* The white cotton shamma across her lower ribbon, with its woven red, yellow and green border. */
+    return (
+      <G>
+        <Path d="M0,146 L150,132 L150,160 L0,174 Z" fill="#FCFAF0" />
+        <Path d="M0,166 L150,152 L150,157 L0,171 Z" fill="#2E9B46" />
+        <Path d="M0,161 L150,147 L150,152 L0,166 Z" fill="#F4C21F" />
+        <Path d="M0,156 L150,142 L150,147 L0,161 Z" fill="#D7262A" />
+      </G>
+    )
+  }
+  if (kind === 'halo') {
+    /* A gold ring held just over the top of her head, a lighter ring inside it. */
+    return (
+      <G>
+        <Ellipse cx="75" cy="13" rx="38" ry="8" fill="none" stroke="#FFD65A" strokeWidth="4.5" />
+        <Ellipse cx="75" cy="13" rx="34" ry="5.4" fill="none" stroke="#FFF0B4" strokeWidth="1.6" />
       </G>
     )
   }
@@ -247,7 +298,7 @@ export function Mascot({
   }, [audit.play, audit.move])
 
   const still = reduced || !armed
-  const worn = visibleAccessory(accessory, mood)
+  const worn = visibleAccessory(useSeasonalAccessory(accessory), mood)
 
   /* The move, press and tap layers are shared with the Rive build (`lib/mascot-moves`). */
   const { moveStyle, pressStyle, winkLid, play, tap, pressIn, pressOut } = useMascotMoves({
@@ -255,7 +306,7 @@ export function Mascot({
     playful,
     still,
     loopCelebration: true,
-    eyesCovered: worn !== null,
+    eyesCovered: coversEyes(worn),
   })
 
   /* -------- idle -------- */

@@ -7,6 +7,7 @@ import { BOOKS_SQL, LIBRARY_DAYS_SQL } from './queries'
 import { enqueue } from '../sync/outbox'
 import { syncNow } from '../sync/sync'
 import { log } from '../lib/log'
+import { noteDevotionFinished } from '../lib/device-sync'
 
 /**
  * Everything the screens read comes from here, and here reads only the local
@@ -250,6 +251,9 @@ export async function completeDay(day: {
     scroll_depth: day.scrollDepth,
     confirmed_early: day.confirmedEarly,
   })
+
+  // Tell the alarm, which may ring while the app is closed, that today is read.
+  noteDevotionFinished()
 
   log.info('repository', 'completed day locally', { day: day.id, guess })
   // Fire and forget: if there is no network this is a no-op and the item waits.

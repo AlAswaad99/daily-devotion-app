@@ -26,6 +26,7 @@ import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useScheme } from '../src/lib/theme-provider'
 import { PalettePicker, SchemePicker } from '../src/components/ThemeControls'
 import { ElfieTour } from '../src/components/ElfieTour'
+import { AlarmSettings } from '../src/components/AlarmSettings'
 
 /**
  * Everything a member can change about their own account.
@@ -236,6 +237,11 @@ export default function Settings() {
                 onWindow={saveWindow}
                 language={language}
               />
+            )}
+
+            {/* The same reminder, as an alarm: only on Android builds that can ring one. */}
+            {remindersOn && (
+              <AlarmSettings language={language} name={name} startMinute={start} />
             )}
           </View>
 

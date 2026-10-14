@@ -35,6 +35,7 @@
       "expo-router",
       "expo-sqlite",
       "expo-notifications",
+      "./plugins/with-seasonal-icons",
       [
         "expo-splash-screen",
         {

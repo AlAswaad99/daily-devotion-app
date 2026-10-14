@@ -12,6 +12,8 @@ import {
 } from './local-ladder'
 import { supabase } from './supabase'
 import { getPreferences } from './notification-prefs'
+import { loadAlarmSettings } from './alarm-settings'
+import { deviceFeatures } from '../../modules/temuagn-device'
 
 /**
  * Schedules the ladder on the phone itself.
@@ -117,6 +119,10 @@ async function run(profile: ProfileRow): Promise<void> {
     loadMemberSwitches(),
     loadTemplates(),
   ])
+
+  // With the alarm on, the alarm *is* the daily reminder: a notification at the same minute would be a
+  // second, quieter ring for the same thing. Everything else on the ladder goes on as before.
+  if (deviceFeatures() && (await loadAlarmSettings()).enabled) memberEnabled.daily_reminder = false
 
   const planned = planLadder({
     userId: profile.id,

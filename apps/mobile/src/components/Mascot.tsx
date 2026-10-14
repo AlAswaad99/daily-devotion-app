@@ -4,7 +4,8 @@ import Animated, { useReducedMotion } from 'react-native-reanimated'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import { useMascotMoves } from '../lib/mascot-moves'
 import type { MoveKey } from '../lib/mascot-move-data'
-import { visibleAccessory, type Accessory, type Pose } from '../lib/mascot-accessory'
+import { coversEyes, visibleAccessory, type Accessory, type Pose } from '../lib/mascot-accessory'
+import { useSeasonalAccessory } from '../lib/use-seasonal-accessory'
 import { ART_H, ART_W, Lantern, Mascot as MascotPlain, type Mood } from './MascotPlain'
 
 export type { Mood, MoveKey } from './MascotPlain'
@@ -16,7 +17,7 @@ export type { Mood, MoveKey } from './MascotPlain'
  * Everything the character does is in the file, and the app only sets its view model:
  *
  * - `mood` — idle, waiting, pleased, sad or celebrating: the mouth, the eyes, any body language.
- * - `accessory` — none, sunglasses or mask, which the file draws over her eyes.
+ * - `accessory` — none, sunglasses or mask (over her eyes), or a holiday's daisy crown, shamma or halo.
  * - `pose` — none, reading or praying: the Bible in her hands, or her eyes shut and hands together.
  * - `move` and `play` — which of the nine moves of `project/MOTION.md` (hop, double-hop, swerve,
  *   twirl, jelly, head tilt, wink, tippy-toes, side-step) and a trigger that performs it.
@@ -62,7 +63,7 @@ export function Mascot({
   const [setRiveRef, riveRef] = useRive()
   const [failed, setFailed] = useState(false)
   const reduced = useReducedMotion()
-  const worn = visibleAccessory(accessory, mood)
+  const worn = visibleAccessory(useSeasonalAccessory(accessory), mood)
 
   /** Sets one of the view model's enums; a file without that property is left alone. */
   const setEnum = useCallback(
@@ -98,7 +99,7 @@ export function Mascot({
     mood,
     playful,
     still: failed || reduced,
-    eyesCovered: worn !== null,
+    eyesCovered: coversEyes(worn),
     drive,
   })
 

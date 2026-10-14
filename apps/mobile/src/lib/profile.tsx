@@ -17,6 +17,7 @@ import { flushPreferences } from './notification-prefs'
 import { queueExistingMarks } from '../data/reader'
 import { registerForPushNotifications } from './notifications'
 import { clearLocalLadder, onLadderRefreshRequested, rescheduleLocalLadder } from './local-notifications'
+import { clearDeviceState } from './device-sync'
 import { useAudit } from './audit'
 
 export interface ProfileRow {
@@ -386,6 +387,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       log.info('profile', 'user changed; clearing local data')
       void clearLocalData()
       void clearLocalLadder()
+      clearDeviceState()
     }
     previousUser.current = current
   }, [session, sessionLoading])

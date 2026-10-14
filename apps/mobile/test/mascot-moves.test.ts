@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accessoryForPart, poseForDay, visibleAccessory } from '../src/lib/mascot-accessory'
+import { accessoryForPart, coversEyes, poseForDay, visibleAccessory } from '../src/lib/mascot-accessory'
 import {
   IDLE_MOVE_MS,
   MOVES,
@@ -121,6 +121,15 @@ describe('accessories', () => {
       expect(visibleAccessory('sunglasses', mood)).toBe('sunglasses')
     }
     expect(visibleAccessory(null, 'idle')).toBeNull()
+  })
+
+  it('keeps a holiday accessory on a sad mascot, which hides nothing the face is saying', () => {
+    expect(visibleAccessory('daisy', 'sad')).toBe('daisy')
+    expect(visibleAccessory('shamma', 'sad')).toBe('shamma')
+    expect(visibleAccessory('halo', 'sad')).toBe('halo')
+    expect(coversEyes('daisy')).toBe(false)
+    expect(coversEyes('sunglasses')).toBe(true)
+    expect(coversEyes(null)).toBe(false)
   })
 })
 

@@ -46,6 +46,7 @@ import {
   streakState,
 } from '../../src/lib/v3-logic'
 import { useScheme } from '../../src/lib/theme-provider'
+import { pushWidget, syncAlarm, syncAppIcon } from '../../src/lib/device-sync'
 import { cachedGreetings, refreshGreetings } from '../../src/data/greetings'
 import { resolveGreeting, type CustomGreeting } from '../../src/lib/greetings'
 
@@ -133,6 +134,25 @@ export default function Today() {
     return () => {
       cancelled = true
     }
+  }, [today])
+
+  /* The phone beyond the app: the widget shows this, the alarm rings at the window's start, and the
+     icon follows the holiday. Each is a no-op without the native side. */
+  useEffect(() => {
+    pushWidget({ language, streak: streak?.current ?? 0, day, done: complete })
+  }, [language, streak, day, complete])
+
+  useEffect(() => {
+    if (!profile) return
+    void syncAlarm({
+      language,
+      name: profile.display_name,
+      startMinute: profile.reminder_at ? fromSqlTime(profile.reminder_at) : 6 * 60,
+    })
+  }, [language, profile])
+
+  useEffect(() => {
+    syncAppIcon(today)
   }, [today])
 
   // The arrival signal is only honest if reminders are actually on.

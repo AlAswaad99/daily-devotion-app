@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'org.temuagn.device'
+version = '0.1.0'
+
+android {
+  namespace 'org.temuagn.device'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}

@@ -1,0 +1,65 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!--
+    The alarm: an exact time (granted on a system screen, once), a screen that can appear over the
+    lock screen, a sound that keeps going, and a restart after the phone does.
+  -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <application>
+
+    <!-- The home screen widget: the streak and today's devotion. -->
+    <receiver
+      android:name="org.temuagn.device.TodayWidgetProvider"
+      android:exported="true"
+      android:label="@string/temuagn_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/temuagn_widget_info" />
+    </receiver>
+
+    <!-- The alarm's moment arriving. Fired by the system's alarm clock, not by anything outside. -->
+    <receiver
+      android:name="org.temuagn.device.AlarmReceiver"
+      android:exported="false" />
+
+    <!-- Alarms and widgets do not survive a reboot or a clock change on their own. -->
+    <receiver
+      android:name="org.temuagn.device.BootReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
+
+    <!-- Rings until it is dismissed or snoozed. Playing a sound for a person is media playback. -->
+    <service
+      android:name="org.temuagn.device.AlarmService"
+      android:exported="false"
+      android:foregroundServiceType="mediaPlayback" />
+
+    <!-- What appears over the lock screen: the devotion, and the buttons to dismiss or snooze. -->
+    <activity
+      android:name="org.temuagn.device.AlarmActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:launchMode="singleInstance"
+      android:showWhenLocked="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.Material.NoActionBar"
+      android:turnScreenOn="true" />
+  </application>
+</manifest>
