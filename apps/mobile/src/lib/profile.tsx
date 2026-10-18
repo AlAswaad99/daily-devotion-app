@@ -9,7 +9,7 @@ import { useSession } from './session'
 import { translate, type StringKey } from './i18n'
 import { log } from './log'
 import { clearLocalData, getMeta, setMeta, META_TODAY } from '../db/database'
-import { localStreak, ministryToday, todayIsStale } from '../data/repository'
+import { localStreak, ministryToday, todayIsStale, unlockDueDays } from '../data/repository'
 import { oldestPendingAt, pendingCount, retryStuck, stuckCount } from '../sync/outbox'
 import { unsyncedDays as daysWaiting } from './sync-overdue'
 import { flushSoon, isOnline, syncNow } from '../sync/sync'
@@ -246,6 +246,18 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
    * is fetched afterwards (`reconcile`). The one exception is a fresh install with nothing cached,
    * which has nothing to show until the server answers, and so retries a few times first.
    */
+  /*
+   * Works out what today is, opens any day that has arrived by the calendar (tomorrow's devotion is
+   * on the phone a day early, locked), and only then publishes the date, so the screens that load
+   * on a new date find the day already open.
+   */
+  const settleToday = useCallback(async () => {
+    const date = await ministryToday()
+    if (date) await unlockDueDays(date).catch(() => {})
+    setToday(date)
+    setTodayStale(await todayIsStale())
+  }, [])
+
   const refresh = useCallback(async () => {
     if (!session) {
       applyProfile(null)
@@ -298,8 +310,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    setToday(await ministryToday())
-    setTodayStale(await todayIsStale())
+    await settleToday()
 
     if (current) setStreak(await localStreak(current.joined_on))
     const [owed, retired] = await Promise.all([pendingCount(), stuckCount()])
@@ -310,7 +321,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setPlanVersion((v) => v + 1)
 
     if (current) void reconcile(session.user.id)
-  }, [session, applyProfile, reconcile, readPending, stored])
+  }, [session, applyProfile, reconcile, readPending, stored, settleToday])
 
   const sync = useCallback(async (options: { force?: boolean; full?: boolean } = {}) => {
     // What this phone owes the server goes first, so a pull cannot hand back an older answer.
@@ -319,8 +330,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     log.info('profile', 'sync finished', result)
     if (result.today) {
       await setMeta(META_TODAY, result.today)
-      setToday(await ministryToday())
-      setTodayStale(await todayIsStale())
+      await settleToday()
     }
     await refresh()
   }, [refresh, pushPending])

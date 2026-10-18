@@ -126,8 +126,7 @@ select is(
   0, 'but not for someone with no streak to lose');
 
 -- -------------------------------------------------------------- the daily cap
--- The lapsed reader is now three days inactive *and* has a repairable day, which
--- together with the daily reminder is three notifications for one person.
+-- The cap is two per person per day, whoever is asking for more.
 select is(
   (select count(*) from notifications
     where user_id = 'a0000000-0000-4000-8000-00000000000a'
@@ -148,7 +147,7 @@ select is(
     where user_id = 'a0000000-0000-4000-8000-00000000000a'
       and ministry_date = ministry_today()
       and suppressed_by is null),
-  array['streak_at_risk', 'repair_available'],
+  array['streak_at_risk', 'daily_reminder'],
   'and they are the highest-priority two, not the first two planned');
 
 -- --------------------------------------------------------------- preferences

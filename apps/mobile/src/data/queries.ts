@@ -15,9 +15,35 @@ export const BOOKS_SQL = `
   order by b.sequence
 `
 
+/**
+ * Opens the days whose date has arrived.
+ *
+ * Tomorrow's devotion reaches the phone a day early, in full but marked locked, so that a night
+ * without a connection does not leave the morning with nothing to read. It stays locked until the
+ * phone's own clock (in Addis Ababa time) reaches the date. A row that is only a preview, with no
+ * content, is left locked: opening it would show an empty devotion.
+ */
+export const UNLOCK_DUE_DAYS_SQL = `
+  update devotion_days
+     set locked = 0
+   where locked = 1
+     and scheduled_date <= ?
+     and (purpose_en <> '' or purpose_am <> '' or prayer_en <> '' or prayer_am <> '')
+`
+
+/**
+ * Every visible day with the flags the filters need.
+ *
+ * A locked day's text is blanked here, not trusted to the screens: tomorrow's content is on the
+ * phone but must not surface through search or through the passage shown under a title.
+ */
 export const LIBRARY_DAYS_SQL = `
 select d.id, d.book_id, d.day_number, d.kind, d.topic_en, d.topic_am,
-            d.purpose_en, d.purpose_am, d.scheduled_date, d.passage, d.locked,
+            case when d.locked = 1 then '' else d.purpose_en end as purpose_en,
+            case when d.locked = 1 then '' else d.purpose_am end as purpose_am,
+            d.scheduled_date,
+            case when d.locked = 1 then null else d.passage end as passage,
+            d.locked,
             (c.devotion_day_id is not null) as completed,
             exists (select 1 from reflections r
                      where r.devotion_day_id = d.id and trim(r.body) <> '') as reflected,

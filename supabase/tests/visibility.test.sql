@@ -10,7 +10,7 @@
 -- screen that happens to render it.
 
 begin;
-select plan(12);
+select plan(14);
 
 set local role postgres;
 
@@ -103,9 +103,22 @@ select is(
 select is(
   (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d
     where (d ->> 'scheduled_date')::date > ministry_today()
+      and (d ->> 'locked')::boolean)::int,
+  2, 'and both are locked');
+
+select is(
+  (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d
+    where (d ->> 'scheduled_date')::date > ministry_today() + 1
       and (d ->> 'locked')::boolean
       and not (d ? 'purpose_en'))::int,
-  2, 'and both are locked, with no content field present at all — not even empty');
+  1, 'a day beyond tomorrow carries no content field at all — not even empty');
+
+select is(
+  (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d
+    where (d ->> 'scheduled_date')::date = ministry_today() + 1
+      and (d ->> 'locked')::boolean
+      and (d ? 'purpose_en'))::int,
+  1, 'tomorrow arrives with its content, still locked, so a night offline leaves nothing missing');
 
 select is(
   (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d

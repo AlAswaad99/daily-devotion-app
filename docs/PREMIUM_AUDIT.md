@@ -396,5 +396,5 @@ Still open:
 
 - Localisation of every new Amharic string, and the naming and register questions (2.7, 2.8), with a
   native speaker.
-- 1.6: a prayer session killed mid-way never reaches the history.
-- Shipping tomorrow's content a day early, so a night offline never leaves today unreadable.
+- 1.6 (a prayer session killed mid-way never reaches the history) is closed by the owner as not worth fixing: Focus history is not a major feature.
+- Nothing else from the report. Tomorrow's content now arrives a day early (migration `20261019000100_tomorrow_arrives_early.sql`), locked on the phone until its own date, so a night offline no longer leaves the morning without a devotion. It also re-sends a day that became visible by the calendar alone, which a delta pull used to miss. Members need the updated app to benefit; older builds keep showing the day locked until their next online sync.

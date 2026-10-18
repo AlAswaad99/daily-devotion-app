@@ -80,6 +80,9 @@ export async function ministryToday(): Promise<string | null> {
   return (await getStore()).today
 }
 
+/** The web build reads straight from the server, which unlocks days itself. */
+export async function unlockDueDays(_today: string): Promise<void> {}
+
 /** The web build has no offline mode, so today is never behind. */
 export async function todayIsStale(): Promise<boolean> {
   return false

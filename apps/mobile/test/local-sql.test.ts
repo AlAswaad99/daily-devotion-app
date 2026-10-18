@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SCHEMA } from '../src/db/schema'
-import { BOOKS_SQL, LIBRARY_DAYS_SQL } from '../src/data/queries'
+import { BOOKS_SQL, LIBRARY_DAYS_SQL, UNLOCK_DUE_DAYS_SQL } from '../src/data/queries'
 
 /**
  * The app's own schema and queries, run against a plain SQLite.
@@ -145,5 +145,58 @@ describe('the book listing', () => {
 
     const rows = db.prepare(BOOKS_SQL).all() as Array<{ id: string }>
     expect(rows.map((r) => r.id)).toEqual(['with-days'])
+  })
+})
+
+describe("tomorrow's devotion, on the phone a day early", () => {
+  const lock = (id: string) => db.prepare('update devotion_days set locked = 1 where id = ?').run(id)
+  const isLocked = (id: string) =>
+    (db.prepare('select locked from devotion_days where id = ?').get(id) as { locked: number }).locked
+
+  beforeEach(() => {
+    insertBook()
+    // Tomorrow, sent in full and locked; a preview with no content; and a day further ahead, in full.
+    insertDay({ id: 'early', day_number: 2, scheduled_date: '2026-10-20', purpose_en: 'Text', purpose_am: 'ጽሑፍ' })
+    insertDay({ id: 'preview', day_number: 3, scheduled_date: '2026-10-20', purpose_en: '', purpose_am: '' })
+    insertDay({ id: 'later', day_number: 4, scheduled_date: '2026-10-25', purpose_en: 'Text', purpose_am: 'ጽሑፍ' })
+    for (const id of ['early', 'preview', 'later']) lock(id)
+  })
+
+  it('opens a locked day with content once its date has arrived', () => {
+    db.prepare(UNLOCK_DUE_DAYS_SQL).run('2026-10-20')
+    expect(isLocked('early')).toBe(0)
+  })
+
+  it('keeps it locked before its date', () => {
+    db.prepare(UNLOCK_DUE_DAYS_SQL).run('2026-10-19')
+    expect(isLocked('early')).toBe(1)
+  })
+
+  it('does not open a preview that has no content to show', () => {
+    db.prepare(UNLOCK_DUE_DAYS_SQL).run('2026-10-20')
+    expect(isLocked('preview')).toBe(1)
+  })
+
+  it('leaves days that have not arrived alone', () => {
+    db.prepare(UNLOCK_DUE_DAYS_SQL).run('2026-10-20')
+    expect(isLocked('later')).toBe(1)
+  })
+
+  it('does not let a locked day with content show its text in the library', () => {
+    db.prepare('update devotion_days set passage = ? where id = ?').run('{"book":1}', 'early')
+    const rows = db.prepare(LIBRARY_DAYS_SQL).all() as Array<{
+      id: string; purpose_en: string; purpose_am: string; passage: string | null; locked: number
+    }>
+    const early = rows.find((r) => r.id === 'early')!
+    expect(early.locked).toBe(1)
+    expect(early.purpose_en).toBe('')
+    expect(early.purpose_am).toBe('')
+    expect(early.passage).toBeNull()
+  })
+
+  it('shows the text once the day is open', () => {
+    db.prepare(UNLOCK_DUE_DAYS_SQL).run('2026-10-20')
+    const rows = db.prepare(LIBRARY_DAYS_SQL).all() as Array<{ id: string; purpose_en: string }>
+    expect(rows.find((r) => r.id === 'early')!.purpose_en).toBe('Text')
   })
 })

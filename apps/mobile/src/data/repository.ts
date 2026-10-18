@@ -3,7 +3,7 @@ import {
   type ScriptureRef, type StreakSummary,
 } from '@abide/domain'
 import { getDatabase, getMeta, META_STREAK, META_TODAY } from '../db/database'
-import { BOOKS_SQL, LIBRARY_DAYS_SQL } from './queries'
+import { BOOKS_SQL, LIBRARY_DAYS_SQL, UNLOCK_DUE_DAYS_SQL } from './queries'
 import { enqueue } from '../sync/outbox'
 import { syncNow } from '../sync/sync'
 import { log } from '../lib/log'
@@ -72,6 +72,15 @@ const DAY_COLUMNS = `
  */
 export async function ministryToday(): Promise<string | null> {
   return effectiveToday(await getMeta(META_TODAY))
+}
+
+/**
+ * Opens any day whose date has arrived and whose content is already on the phone (tomorrow's, sent
+ * early). Call before reading what "today" shows; it is what makes a night offline harmless.
+ */
+export async function unlockDueDays(today: string): Promise<void> {
+  const db = await getDatabase()
+  await db.runAsync(UNLOCK_DUE_DAYS_SQL, today)
 }
 
 /** Whether the phone's clock is past the last date the server reported, i.e. today has not synced. */
