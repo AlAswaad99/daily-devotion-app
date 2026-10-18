@@ -2,6 +2,7 @@ import type { Language, MinuteOfDay, PartOfDay, StreakSummary } from '@abide/dom
 import { GREETINGS, MOTIVATIONS } from './i18n'
 import { getMeta, setMeta } from '../db/database'
 import { seededIndex } from './seeded'
+import { eatMinuteOfDay } from './ministry-day'
 import type { StreakState } from './streak-stage'
 
 /**
@@ -57,13 +58,15 @@ export function motivationFor(language: Language, seed: string): string {
  *
  * `(nowMin − remMin + 1440) % 1440 < remDur`, from the prototype. The modulo is what
  * makes a window that crosses midnight work: 23:30 for an hour is open at 00:15.
+ *
+ * Both sides are on the ministry's clock (Addis Ababa), like the reminders themselves.
  */
 export function windowIsOpen(
   start: MinuteOfDay,
   duration: number,
   now = new Date(),
 ): boolean {
-  const nowMin = now.getHours() * 60 + now.getMinutes()
+  const nowMin = eatMinuteOfDay(now)
   return (nowMin - start + 1440) % 1440 < duration
 }
 

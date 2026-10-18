@@ -44,9 +44,14 @@ export function Flame({
 
   useEffect(() => {
     if (!riveRef) return
-    riveRef.setEnum('state', state)
-    riveRef.setBoolean('flick', flick && !reduced)
-    riveRef.setBoolean('smoke', smoke && !reduced)
+    // An export from before a property existed throws on setting it; the mascot ignores that too.
+    try {
+      riveRef.setEnum('state', state)
+      riveRef.setBoolean('flick', flick && !reduced)
+      riveRef.setBoolean('smoke', smoke && !reduced)
+    } catch {
+      // Older export: the flame keeps whatever its file draws by default.
+    }
   }, [riveRef, state, flick, smoke, reduced])
 
   if (failed) return <FlamePlain state={state} size={size} style={style} />

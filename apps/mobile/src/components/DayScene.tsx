@@ -44,8 +44,12 @@ export function DayScene({
 
   useEffect(() => {
     if (!riveRef) return
-    riveRef.setEnum('part', part)
-    riveRef.setBoolean('animate', animate && !reduced)
+    try {
+      riveRef.setEnum('part', part)
+      riveRef.setBoolean('animate', animate && !reduced)
+    } catch {
+      // Older export without these properties: the sky keeps whatever its file draws by default.
+    }
   }, [riveRef, part, animate, reduced])
 
   if (failed) return <DayScenePlain part={part} animate={animate} style={style} />

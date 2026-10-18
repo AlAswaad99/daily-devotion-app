@@ -1,11 +1,12 @@
 import { formatRef } from '@abide/content'
-import type { Language } from '@abide/domain'
+import type { Language, StreakSummary } from '@abide/domain'
 import {
   configureAlarm, currentAppIcon, deviceFeatures, markDevotionCompleted, setAppIcon, updateWidget,
 } from '../../modules/temuagn-device'
 import { loadAlarmSettings } from './alarm-settings'
 import { translate } from './i18n'
 import { seasonOn } from './seasons'
+import { streakFace } from './streak-view'
 
 /**
  * Telling the phone what its widget, its alarm and its icon should be.
@@ -25,7 +26,9 @@ export function localDate(now: Date = new Date()): string {
 /** Redraws the home screen widget from what Today knows. */
 export function pushWidget(input: {
   language: Language
-  streak: number
+  /** The summary the app itself shows, so the widget says what Today and the Streak screen say. */
+  streak: StreakSummary | null
+  today: string | null
   day: {
     id: string
     topic_en: string
@@ -37,14 +40,21 @@ export function pushWidget(input: {
   if (!deviceFeatures()) return
   const { language, day } = input
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
+  /*
+   * The same face as the Streak screen: the streak while there is one, "4 of 7" while building
+   * toward it, the held number marked as on hold. `current` alone read 0 in both of the latter.
+   */
+  const face = streakFace(input.streak, input.today)
+  const label =
+    face.stage === 'building' ? t('widgetBuilding') : face.stage === 'held' ? t('widgetHeld') : t('widgetStreak')
   updateWidget({
-    streak: input.streak,
+    streak: face.number,
     dayId: day?.id ?? '',
     title: day ? (language === 'am' ? day.topic_am : day.topic_en) : '',
     passage: day?.passage ? formatRef(day.passage, language) : '',
     date: localDate(),
     done: input.done,
-    streakLabel: t('widgetStreak'),
+    streakLabel: label,
     todayLabel: t('widgetToday'),
     doneLabel: t('widgetDone'),
     readLabel: t('widgetRead'),

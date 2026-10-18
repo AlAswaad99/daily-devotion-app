@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { RevealScrollView } from '../../src/components/RevealScrollView'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -170,6 +170,24 @@ export default function NoteScreen() {
   const settleRef = useRef(settle)
   settleRef.current = settle
   useEffect(() => () => void settleRef.current(), [])
+
+  /*
+   * Sending the app to the background writes a pending edit at once, as leaving the screen does:
+   * a phone pocketed mid-sentence may have the process reclaimed before the pause in typing
+   * would have saved it.
+   */
+  const persistRef = useRef(persist)
+  persistRef.current = persist
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && timer.current) {
+        clearTimeout(timer.current)
+        timer.current = null
+        void persistRef.current()
+      }
+    })
+    return () => sub.remove()
+  }, [])
 
   const leave = async () => {
     await settle()

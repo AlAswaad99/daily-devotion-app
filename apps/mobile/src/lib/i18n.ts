@@ -14,8 +14,8 @@ const strings = {
   alreadyDone: { en: 'Done for today', am: 'ለዛሬ ተጠናቋል' },
   comingSoon: { en: 'Coming soon', am: 'በቅርቡ' },
   comingSoonBody: {
-    en: 'This round has finished. The next one has not been published yet — your streak is held, not broken. If you think that is wrong, check your connection and try again.',
-    am: 'ይህ ዙር ተጠናቋል። ቀጣዩ ገና አልታተመም — ተከታታይህ ተይዟል እንጂ አልተቋረጠም። ስህተት ይመስልዎታል ብለው ካሰቡ፣ ግንኙነትህን አረጋግጠህ እንደገና ሞክር።',
+    en: 'This round has finished. The next one has not been published yet — your streak is paused until it starts, and nothing is lost. If you think that is wrong, check your connection and try again.',
+    am: 'ይህ ዙር ተጠናቋል። ቀጣዩ ገና አልታተመም — ተከታታይህ ዙሩ እስኪጀምር ድረስ ያርፋል፤ ምንም አልጠፋም። ስህተት ይመስልሃል ብለህ ካሰብክ፣ ግንኙነትህን አረጋግጠህ እንደገና ሞክር።',
   },
   noDevotionToday: { en: 'No devotion scheduled today', am: 'ዛሬ የታቀደ ጥናት የለም' },
   dayLocked: { en: 'This day isn’t open yet.', am: 'ይህ ቀን ገና አልተከፈተም።' },
@@ -140,6 +140,8 @@ const strings = {
   widgetToday: { en: 'TODAY', am: 'ዛሬ' },
   widgetDone: { en: 'Done', am: 'ተጠናቋል' },
   widgetRead: { en: 'Tap to read', am: 'ለማንበብ ንካ' },
+  widgetBuilding: { en: 'of 7 days', am: 'ከ7 ቀናት' },
+  widgetHeld: { en: 'on hold', am: 'ቆሟል' },
   widgetStale: { en: 'Open Elfegn for today\u2019s devotion', am: 'የዛሬውን ጥሞና ለማየት እልፍኝን ክፈት' },
   alarmTitle: { en: 'Time for your devotion', am: 'የጥሞና ጊዜህ ነው' },
   alarmBody: { en: '{name}, today\u2019s devotion is waiting for you.', am: '{name}፣ የዛሬው ጥሞና ይጠብቅሃል።' },
@@ -962,7 +964,7 @@ export const STREAK_COPY: Record<
     },
     out: {
       msg: 'The flame has gone out.',
-      sub: '{missed} days without a devotion. Today is a good day to relight it.',
+      sub: '{missedText} without a devotion. Today is a good day to relight it.',
     },
   },
   am: {
@@ -984,7 +986,7 @@ export const STREAK_COPY: Record<
     },
     out: {
       msg: 'ነበልባሉ ጠፍቷል።',
-      sub: '{missed} ቀናት ያለ ጥሞና። ዛሬ እንደገና ለማብራት መልካም ቀን ነው።',
+      sub: '{missed} ቀን ያለ ጥሞና። ዛሬ እንደገና ለማብራት መልካም ቀን ነው።',
     },
   },
 }

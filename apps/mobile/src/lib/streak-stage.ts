@@ -44,18 +44,15 @@ export function streakState(streak: StreakSummary | null): StreakState {
   return stage === 'out' ? 'out' : 'low'
 }
 
-/** Consecutive missed days ending yesterday — what the fading and out copy counts. */
-export function missedRun(streak: StreakSummary | null, today: string | null): number {
-  if (!streak || !today) return 0
-  const missed = new Set<string>(streak.missedDates)
-  let run = 0
-  const cursor = new Date(`${today}T00:00:00Z`)
-  for (;;) {
-    cursor.setUTCDate(cursor.getUTCDate() - 1)
-    const iso = cursor.toISOString().slice(0, 10)
-    if (!missed.has(iso)) break
-    run++
-    if (run > 400) break
-  }
-  return run
+/**
+ * The scheduled days missed since the last one that counted — what the fading and out copy counts.
+ *
+ * Counted in scheduled days, the streak's own unit, not calendar days: a date with nothing
+ * scheduled is skipped rather than broken, so walking back through the calendar stopped at it and
+ * could say "0 days without a devotion" over a real gap. `today` is kept so callers need not change.
+ */
+export function missedRun(streak: StreakSummary | null, _today: string | null): number {
+  if (!streak) return 0
+  const last = streak.lastCountedDate
+  return streak.missedDates.filter((date) => last === null || date > last).length
 }

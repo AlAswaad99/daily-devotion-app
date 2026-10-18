@@ -22,3 +22,15 @@ export function effectiveToday(cached: string | null, now: Date = new Date()): s
 export function todayIsAhead(cached: string | null, now: Date = new Date()): boolean {
   return cached !== null && eatDate(now) > cached
 }
+
+/**
+ * The minute of the day in Addis Ababa, 0 to 1439.
+ *
+ * The member's devotion window is a time in the ministry's clock, the same one the reminders fire
+ * on, so "is the window open now" has to be asked in that clock too. Asked in the phone's, a
+ * member abroad sees the arrival lantern hours away from when the reminder arrives.
+ */
+export function eatMinuteOfDay(now: Date = new Date()): number {
+  const eat = new Date(now.getTime() + 3 * 3_600_000)
+  return eat.getUTCHours() * 60 + eat.getUTCMinutes()
+}

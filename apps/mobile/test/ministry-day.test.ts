@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveToday, todayIsAhead } from '../src/lib/ministry-day'
+import { effectiveToday, eatMinuteOfDay, todayIsAhead } from '../src/lib/ministry-day'
 
 describe('today on the phone', () => {
   it('is the server date while the phone has not passed it', () => {
@@ -28,5 +28,13 @@ describe('today on the phone', () => {
   it('stays null until the first sync', () => {
     expect(effectiveToday(null)).toBeNull()
     expect(todayIsAhead(null)).toBe(false)
+  })
+})
+
+describe('the minute of the day in Addis Ababa', () => {
+  it('is three hours ahead of UTC, whatever zone the phone is in', () => {
+    expect(eatMinuteOfDay(new Date('2026-10-18T03:00:00Z'))).toBe(6 * 60)
+    expect(eatMinuteOfDay(new Date('2026-10-18T21:30:00Z'))).toBe(30)
+    expect(eatMinuteOfDay(new Date('2026-10-18T20:59:00Z'))).toBe(23 * 60 + 59)
   })
 })

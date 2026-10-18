@@ -36,16 +36,16 @@ export const DEFAULT_TEMPLATES: Record<LadderKind, LadderTemplate> = {
   },
   streak_at_risk: {
     enabled: true,
-    title_en: 'Your streak ends at midnight',
-    title_am: 'ተከታታይህ በእኩለ ሌሊት ያበቃል',
-    body_en: 'Today is still open. A few minutes keeps it alive.',
-    body_am: 'ዛሬ አሁንም ክፍት ነው። ጥቂት ደቂቃዎች ሕያው ያደርገዋል።',
+    title_en: 'Today is still open',
+    title_am: 'ዛሬ አሁንም ክፍት ነው',
+    body_en: 'A few minutes keeps your {streak}-day run going.',
+    body_am: 'ጥቂት ደቂቃዎች የ{streak} ቀን ጉዞህን ያስቀጥላል።',
     variants: [
       {
         title_en: 'Still time today',
         title_am: 'ዛሬ አሁንም ጊዜ አለ',
-        body_en: 'Your streak is safe if you read before midnight.',
-        body_am: 'ከእኩለ ሌሊት በፊት ካነበብክ ተከታታይህ ደህና ነው።',
+        body_en: 'Read before midnight and your {streak}-day run keeps going.',
+        body_am: 'ከእኩለ ሌሊት በፊት ካነበብክ የ{streak} ቀን ጉዞህ ይቀጥላል።',
       },
     ],
   },
@@ -61,8 +61,8 @@ export const DEFAULT_TEMPLATES: Record<LadderKind, LadderTemplate> = {
     enabled: true,
     title_en: 'Your streak is on hold',
     title_am: 'ተከታታይህ ቆሟል',
-    body_en: 'Your shields can still save it before it slips away.',
-    body_am: 'ሳይጠፋ ጋሻዎችህ አሁንም ሊያድኑት ይችላሉ።',
+    body_en: 'Your shields can still save it.',
+    body_am: 'ጋሻዎችህ አሁንም ሊያድኑት ይችላሉ።',
     variants: [],
   },
   comeback_d3: {

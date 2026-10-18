@@ -147,8 +147,8 @@ export default function Today() {
      icon follows the holiday. Each is a no-op without the native side. */
   useEffect(() => {
     // A day still locked has no content to show; the widget then says to open the app.
-    pushWidget({ language, streak: streak?.current ?? 0, day: day?.locked ? null : day, done: complete })
-  }, [language, streak, day, complete])
+    pushWidget({ language, streak, today, day: day?.locked ? null : day, done: complete })
+  }, [language, streak, today, day, complete])
 
   useEffect(() => {
     if (!profile) return
