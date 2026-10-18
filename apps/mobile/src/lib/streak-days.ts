@@ -5,11 +5,12 @@
  * done in UTC so a phone's own time zone cannot move a day.
  */
 
-export type StripLength = 3 | 7
+export type StripLength = 3 | 7 | 30
 
-export const STRIP_LENGTHS: readonly StripLength[] = [3, 7]
+export const STRIP_LENGTHS: readonly StripLength[] = [3, 7, 30]
 
-export const isStripLength = (value: unknown): value is StripLength => value === 3 || value === 7
+export const isStripLength = (value: unknown): value is StripLength =>
+  value === 3 || value === 7 || value === 30
 
 const DAY_MS = 86_400_000
 

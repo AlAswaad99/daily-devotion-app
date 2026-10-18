@@ -73,7 +73,7 @@ object DeviceStore {
       todayLabel = p.getString("widget.todayLabel", "TODAY") ?: "TODAY",
       doneLabel = p.getString("widget.doneLabel", "Done") ?: "Done",
       readLabel = p.getString("widget.readLabel", "Tap to read") ?: "Tap to read",
-      staleLabel = p.getString("widget.staleLabel", "Open Temuagn for today") ?: "Open Temuagn for today",
+      staleLabel = p.getString("widget.staleLabel", "Open Elfegn for today") ?: "Open Elfegn for today",
     )
   }
 

@@ -13,7 +13,7 @@ interface TemuagnFocusNative {
   canSilence(): boolean
   openSettings(): void
   isSilencing(): boolean
-  begin(durationMs: number): void
+  begin(durationMs: number, title: string, silenced: string, plain: string): void
   end(): void
   /** True when it found the phone still silenced and put it back. */
   repair(): boolean
@@ -32,12 +32,24 @@ export const openSettings = (): void => native?.openSettings()
 
 export const isSilencing = (): boolean => native?.isSilencing() ?? false
 
-export const beginSession = (durationMs: number): void => native?.begin(durationMs)
+/** The words for the ongoing notification, in the member's language. */
+export interface SessionWords {
+  title: string
+  /** Shown when this session is silencing notifications. */
+  silenced: string
+  /** Shown when it is only a timer. */
+  plain: string
+}
+
+export const beginSession = (durationMs: number, words: SessionWords): void =>
+  native?.begin(durationMs, words.title, words.silenced, words.plain)
 
 export const endSession = (): void => native?.end()
 
 /**
- * Called on launch, before anything else touches Focus.
+ * Called whenever the app comes to the front, and when the Focus tab opens.
+ *
+ * Safe at any time: the native side leaves a session that is genuinely running alone.
  *
  * The one thing this whole module exists to prevent is a member's phone staying
  * silent after a session they walked away from. Everything else is convenience.

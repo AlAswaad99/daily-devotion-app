@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View,
-} from 'react-native'
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { RevealScrollView } from '../../src/components/RevealScrollView'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatRef } from '@abide/content'
@@ -102,6 +101,8 @@ export default function NoteScreen() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Set once the note has been deleted from here, so leaving never writes it back. */
   const closed = useRef(false)
+  /** The last words that were not empty: what Undo puts back if the note is emptied out and so removed. */
+  const lastWords = useRef('')
 
   const persist = useCallback(() => {
     chain.current = chain.current.then(async () => {
@@ -136,6 +137,7 @@ export default function NoteScreen() {
   const change = (html: string) => {
     setBody(html)
     latest.current.body = html
+    if (!isBlank(html)) lastWords.current = html
     setSaved(false)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => void persist(), SAVE_AFTER_MS)
@@ -149,9 +151,14 @@ export default function NoteScreen() {
     if (noteId.current !== null && isBlank(latest.current.body)) {
       const id = noteId.current
       noteId.current = null
-      await deleteNote(id)
+      const gone = await deleteNote(id)
+      // Emptying a note out removes it; the words it had are one tap away.
+      if (gone && !isBlank(lastWords.current)) {
+        const words = lastWords.current
+        showUndo(t('noteDeleted'), () => void restoreNote({ ...gone, body: words }))
+      }
     }
-  }, [persist])
+  }, [persist, t])
 
   const settleRef = useRef(settle)
   settleRef.current = settle
@@ -180,6 +187,7 @@ export default function NoteScreen() {
           setNote(existing)
           setBody(existing.body)
           latest.current = { body: existing.body, folderId: existing.folder_id }
+          lastWords.current = existing.body
           setFolderId(existing.folder_id)
         }
       } else {
@@ -339,7 +347,7 @@ export default function NoteScreen() {
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <PaperBackdrop />
-      <ScrollView
+      <RevealScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top, paddingBottom: insets.bottom + 48 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -458,7 +466,7 @@ export default function NoteScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
+      </RevealScrollView>
 
       <OptionSheet
         visible={pickingFolder}

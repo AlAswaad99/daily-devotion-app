@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
+import { BackHandler, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatRef } from '@abide/content'
 import { formatEthiopic, matchesQuery } from '@abide/domain'
 import { Icon } from '../Icon'
-import { Chip, ChipRow } from '../ui'
+import { FilterButton, FilterSheet, activeFilterCount, type FilterGroup } from '../FilterSheet'
 import { NameDialog } from './NameDialog'
 import { OptionSheet, type SheetOption } from './OptionSheet'
 import { showUndo } from './UndoToast'
@@ -18,23 +18,35 @@ import { onNotesChanged } from '../../lib/notes-events'
 import {
   cleanFolderName, effectiveFolder, folderCounts, folderNameProblem, notePreview, spanOf, spanRef,
 } from '../../lib/notes-model'
+import { RANGES, inRange, type RangeKey } from '../../lib/ranges'
 import { toPlain } from '../../lib/rich-text'
 import { lineHeightFor } from '../../lib/i18n'
 import { useProfile } from '../../lib/profile'
 import { fonts, theme, themedStyles } from '../../lib/theme'
 
 /**
- * The Notes tab: verse notes and notes of no particular subject, in folders.
+ * The Notes tab: verse notes and notes of no particular subject, kept in folders.
  *
- * Folders are one level deep. "All notes" shows everything; "Untitled" is where a note is when it
- * has no folder, and is always there. A long press on a note starts a selection, from which notes
- * can be moved to a folder or deleted together. Devotion notes are not here — they belong to the
- * Reflections tab, under their series.
+ * It opens on the folders. "All notes" and "Untitled" (where a note is when it has no folder, and
+ * always there) come first, then the member's own folders; a tap opens one and shows the notes in
+ * it, with a way back. Folders are one level deep.
+ *
+ * Search and filters work in both places. Inside a folder they narrow that folder; on the folders
+ * page, the moment there is a search or a filter, the folders give way to the matching notes from
+ * all of them, each labelled with its folder — so a note can be found without knowing where it is.
+ *
+ * A long press on a note starts a selection, from which notes can be moved to a folder or deleted
+ * together. Devotion notes are not here — they belong to the Reflections tab, under their series.
  */
 const ALL = '__all'
 const UNTITLED = '__untitled'
 
 type Naming = { mode: 'create' } | { mode: 'rename'; folder: NoteFolder } | null
+type TypeKey = 'all' | 'verse' | 'custom'
+
+type Row =
+  | { type: 'folder'; key: string; name: string; count: number; all?: boolean }
+  | { type: 'note'; note: Note }
 
 export function NotesList({ top }: { top: ReactElement }) {
   const { profile, language, t, sync } = useProfile()
@@ -48,7 +60,13 @@ export function NotesList({ top }: { top: ReactElement }) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
-  const [folder, setFolder] = useState<string>(ALL)
+  /** The folder being looked inside, or null on the folders page. */
+  const [folder, setFolder] = useState<string | null>(null)
+  const [type, setType] = useState<TypeKey>('all')
+  const [range, setRange] = useState<RangeKey>('rangeAll')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null)
   const [moving, setMoving] = useState(false)
   const [naming, setNaming] = useState<Naming>(null)
@@ -84,23 +102,78 @@ export function NotesList({ top }: { top: ReactElement }) {
   }, [sync, reload])
 
   // A folder that has since gone (deleted on another phone) is no longer a place to look.
-  const activeFolder = folder === ALL || folder === UNTITLED || folders.some((x) => x.id === folder) ? folder : ALL
+  const activeFolder =
+    folder === null || folder === ALL || folder === UNTITLED || folders.some((x) => x.id === folder)
+      ? folder
+      : null
   const current = folders.find((x) => x.id === activeFolder) ?? null
 
   const counts = useMemo(() => folderCounts(notes), [notes])
   const untitledCount = notes.filter((n) => effectiveFolder(n, folders) === null).length
 
+  const filterGroups: FilterGroup[] = [
+    {
+      key: 'type',
+      label: t('filterType'),
+      defaultValue: 'all',
+      value: type,
+      options: [
+        { value: 'all', label: t('typeAll') },
+        { value: 'verse', label: t('typeVerse') },
+        { value: 'custom', label: t('typeCustom') },
+      ],
+    },
+    {
+      key: 'range',
+      label: t('filterWhen'),
+      defaultValue: 'rangeAll',
+      value: range,
+      options: RANGES.map((r) => ({ value: r, label: t(r) })),
+    },
+  ]
+  const filtering = activeFilterCount(filterGroups) > 0 || search.trim() !== ''
+
+  /** The notes that match the search and the filters, inside the folder being looked at (or in all of them). */
   const shown = useMemo(
     () =>
       notes.filter((n) => {
         const where = effectiveFolder(n, folders)
         if (activeFolder === UNTITLED && where !== null) return false
-        if (activeFolder !== ALL && activeFolder !== UNTITLED && where !== activeFolder) return false
+        if (activeFolder !== null && activeFolder !== ALL && activeFolder !== UNTITLED && where !== activeFolder) {
+          return false
+        }
+        if (type !== 'all' && (type === 'verse') !== (n.kind === 'verse')) return false
+        if (!inRange(n.updated_at.slice(0, 10), range, from, to)) return false
         const span = spanOf(n)
         const reference = span === null ? '' : formatRef(spanRef(span), readerLanguage)
         return matchesQuery(`${toPlain(n.body)} ${reference}`, search)
       }),
-    [notes, folders, activeFolder, search, readerLanguage],
+    [notes, folders, activeFolder, search, type, range, from, to, readerLanguage],
+  )
+
+  /* The folders page, until there is something to search or filter for. */
+  const overview = activeFolder === null && !filtering
+  const rows: Row[] = useMemo(() => {
+    if (overview) {
+      return [
+        { type: 'folder', key: ALL, name: t('folderAll'), count: notes.length, all: true },
+        { type: 'folder', key: UNTITLED, name: t('folderUntitled'), count: untitledCount },
+        ...folders.map((x): Row => ({ type: 'folder', key: x.id, name: x.name, count: counts.get(x.id) ?? 0 })),
+      ]
+    }
+    return shown.map((note): Row => ({ type: 'note', note }))
+  }, [overview, notes.length, untitledCount, folders, counts, shown, t])
+
+  /* Android's back button leaves a folder before it leaves the tab. */
+  useFocusEffect(
+    useCallback(() => {
+      if (folder === null) return undefined
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setFolder(null)
+        return true
+      })
+      return () => sub.remove()
+    }, [folder]),
   )
 
   const folderName = (id: string | null) =>
@@ -133,7 +206,8 @@ export function NotesList({ top }: { top: ReactElement }) {
             await reload()
             showUndo(
               gone.length === 1 ? t('noteDeleted') : t('notesDeleted', { count: gone.length }),
-              () => void Promise.all(gone.map(restoreNote)).then(reload),
+              () => void Promise.all(gone.map((n) => restoreNote(n))).then(reload),
+              { aboveNav: true },
             )
           })()
         },
@@ -156,7 +230,7 @@ export function NotesList({ top }: { top: ReactElement }) {
     const run = (what: 'move' | 'delete') =>
       void (async () => {
         await deleteFolder(target.id, what)
-        setFolder(ALL)
+        setFolder(null)
         await reload()
       })()
     if (inside === 0) {
@@ -224,11 +298,32 @@ export function NotesList({ top }: { top: ReactElement }) {
     </View>
   ) : null
 
+  const insideTitle =
+    activeFolder === ALL ? t('folderAll') : activeFolder === UNTITLED ? t('folderUntitled') : (current?.name ?? '')
+  const scopeCount = overview ? notes.length : shown.length
+
   return (
     <View style={styles.root}>
+      <FilterSheet
+        visible={filterOpen}
+        groups={filterGroups}
+        from={from}
+        to={to}
+        customRange={{ groupKey: 'range', value: 'rangeCustom' }}
+        language={language}
+        onClose={() => setFilterOpen(false)}
+        onApply={({ values, from: nextFrom, to: nextTo }) => {
+          setType((values.type ?? 'all') as TypeKey)
+          setRange((values.range ?? 'rangeAll') as RangeKey)
+          setFrom(nextFrom)
+          setTo(nextTo)
+          setFilterOpen(false)
+        }}
+      />
+
       <FlatList
-        data={shown}
-        keyExtractor={(n) => n.id}
+        data={rows}
+        keyExtractor={(row) => (row.type === 'folder' ? `f:${row.key}` : row.note.id)}
         contentContainerStyle={[styles.list, { paddingTop: insets.top + theme.space(2) }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -236,8 +331,29 @@ export function NotesList({ top }: { top: ReactElement }) {
         ListHeaderComponent={
           <View style={styles.header}>
             {top}
+            {activeFolder !== null ? (
+              <View style={styles.insideHead}>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  style={styles.backRow}
+                  onPress={() => setFolder(null)}
+                >
+                  <View style={styles.backChevron}>
+                    <Icon name="chevronRight" size={14} colour={theme.color.accent} />
+                  </View>
+                  <Text style={[styles.tool, { fontFamily: f.label }]}>{t('folderBack')}</Text>
+                </Pressable>
+                <View style={styles.insideTitleRow}>
+                  <Icon name="folder" size={20} colour={theme.color.accentDeep} />
+                  <Text style={[styles.insideTitle, { fontFamily: f.subtitle }]} numberOfLines={1}>
+                    {insideTitle}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             <Text style={[styles.count, { fontFamily: f.body }]}>
-              {notes.length === 1 ? t('notesCountOne') : t('notesCount', { count: notes.length })}
+              {scopeCount === 1 ? t('notesCountOne') : t('notesCount', { count: scopeCount })}
             </Text>
             {bar}
             <View style={styles.searchRow}>
@@ -248,39 +364,12 @@ export function NotesList({ top }: { top: ReactElement }) {
                 value={search}
                 onChangeText={setSearch}
               />
+              <FilterButton
+                count={activeFilterCount(filterGroups)}
+                onPress={() => setFilterOpen(true)}
+                language={language}
+              />
             </View>
-            <ChipRow>
-              <Chip
-                label={`${t('folderAll')} ${notes.length}`}
-                on={activeFolder === ALL}
-                language={language}
-                onPress={() => setFolder(ALL)}
-              />
-              <Chip
-                label={`${t('folderUntitled')} ${untitledCount}`}
-                on={activeFolder === UNTITLED}
-                language={language}
-                onPress={() => setFolder(UNTITLED)}
-              />
-              {folders.map((x) => (
-                <Chip
-                  key={x.id}
-                  label={`${x.name} ${counts.get(x.id) ?? 0}`}
-                  on={activeFolder === x.id}
-                  language={language}
-                  onPress={() => setFolder(x.id)}
-                />
-              ))}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('folderNew')}
-                style={styles.newFolder}
-                onPress={() => setNaming({ mode: 'create' })}
-              >
-                <Icon name="plus" size={15} colour={theme.color.accentDeep} />
-                <Text style={[styles.newFolderText, { fontFamily: f.label }]}>{t('folderNew')}</Text>
-              </Pressable>
-            </ChipRow>
             {current !== null && (
               <View style={styles.folderTools}>
                 <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setNaming({ mode: 'rename', folder: current })}>
@@ -293,14 +382,58 @@ export function NotesList({ top }: { top: ReactElement }) {
             )}
           </View>
         }
+        ListFooterComponent={
+          overview ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('folderNew')}
+              style={styles.newFolderCard}
+              onPress={() => setNaming({ mode: 'create' })}
+            >
+              <Icon name="plus" size={18} colour={theme.color.accentDeep} />
+              <Text style={[styles.newFolderText, { fontFamily: f.label }]}>{t('folderNew')}</Text>
+            </Pressable>
+          ) : null
+        }
         ListEmptyComponent={
           loading ? null : (
             <Text style={[styles.empty, { fontFamily: f.body }]}>
-              {notes.length === 0 ? t('noNotesYet') : shown.length === 0 && search === '' ? t('noNotesInFolder') : t('noResults')}
+              {notes.length === 0
+                ? t('noNotesYet')
+                : !filtering && activeFolder !== null
+                  ? t('noNotesInFolder')
+                  : t('noResults')}
             </Text>
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => {
+          if (row.type === 'folder') {
+            return (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.folderCard}
+                onPress={() => setFolder(row.key)}
+              >
+                <View style={[styles.folderIcon, row.all && styles.folderIconAll]}>
+                  <Icon name="folder" size={22} colour={row.all ? theme.color.accentBright : theme.color.accentDeep} />
+                </View>
+                <View style={styles.folderText}>
+                  <Text style={[styles.folderName, { fontFamily: f.subtitle }]} numberOfLines={1}>
+                    {row.name}
+                  </Text>
+                  <Text style={[styles.folderMeta, { fontFamily: f.label }]}>
+                    {row.count === 0
+                      ? t('folderEmpty')
+                      : row.count === 1
+                        ? t('notesCountOne')
+                        : t('notesCount', { count: row.count })}
+                  </Text>
+                </View>
+                <Icon name="chevronRight" size={16} colour={theme.color.inkMuted} />
+              </Pressable>
+            )
+          }
+          const item = row.note
           const span = spanOf(item)
           const on = selected?.has(item.id) === true
           return (
@@ -329,7 +462,9 @@ export function NotesList({ top }: { top: ReactElement }) {
                 )}
                 <Text style={[styles.cardMeta, { fontFamily: f.label }]} numberOfLines={1}>
                   {formatEthiopic(item.updated_at.slice(0, 10), language)}
-                  {activeFolder === ALL ? `  ·  ${folderName(effectiveFolder(item, folders))}` : ''}
+                  {activeFolder === null || activeFolder === ALL
+                    ? `  ·  ${folderName(effectiveFolder(item, folders))}`
+                    : ''}
                 </Text>
               </View>
               <Text
@@ -421,16 +556,49 @@ const styles = themedStyles(() => StyleSheet.create({
     fontSize: 15,
     color: theme.color.ink,
   },
-  newFolder: {
+  newFolderCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 13,
-    borderRadius: theme.radius.pillSoft,
-    backgroundColor: theme.color.tagBg,
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: theme.space(0.5),
+    paddingVertical: 15,
+    borderRadius: theme.radius.xl,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: theme.color.line,
   },
-  newFolderText: { fontSize: 12, color: theme.color.accentDeep },
+  newFolderText: { fontSize: 13.5, color: theme.color.accentDeep },
+
+  insideHead: { gap: theme.space(1) },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  backChevron: { transform: [{ rotate: '180deg' }] },
+  insideTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  insideTitle: { flex: 1, fontSize: 24, color: theme.color.ink },
+
+  folderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: theme.color.surface,
+    borderRadius: theme.radius.xl,
+    borderWidth: 1,
+    borderColor: theme.color.line,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  folderIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: theme.color.tagBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  folderIconAll: { backgroundColor: theme.color.selected },
+  folderText: { flex: 1, gap: 2 },
+  folderName: { fontSize: 18, color: theme.color.ink },
+  folderMeta: { fontSize: 12, color: theme.color.inkMuted },
   folderTools: { flexDirection: 'row', gap: 22, paddingHorizontal: 4 },
   tool: { fontSize: 13, color: theme.color.accent },
   toolDanger: { color: theme.color.danger },

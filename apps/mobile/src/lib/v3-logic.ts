@@ -2,6 +2,7 @@ import type { Language, MinuteOfDay, PartOfDay, StreakSummary } from '@abide/dom
 import { GREETINGS, MOTIVATIONS } from './i18n'
 import { getMeta, setMeta } from '../db/database'
 import { seededIndex } from './seeded'
+import type { StreakState } from './streak-stage'
 
 /**
  * The parts of the v3 prototype's logic class the app did not already have.
@@ -85,43 +86,8 @@ export function reminderArrived(input: {
   return windowIsOpen(input.start, input.duration, input.now ?? new Date())
 }
 
-export type StreakState = 'strong' | 'low' | 'out'
-
-/**
- * The streak as a mood, for the mascot and the flame.
- *
- * The prototype hardcodes three sample states. Mapping them onto a real record: a live
- * streak is strong, a streak that has just broken but is still repairable is fading,
- * and one with nothing behind it is out. The boundary is the repair window rather than
- * a day count, because that is the moment the app stops being able to offer a way back.
- */
-export function streakState(streak: StreakSummary | null): StreakState {
-  if (!streak || streak.current === 0) {
-    /*
-     * A member who has never read is not "out" — nothing has gone out. But the design
-     * has no fourth state, and a sad mascot is the wrong greeting for day one, so a
-     * fresh account reads as fading rather than extinguished.
-     */
-    return streak && streak.missedDates.length > 0 ? 'out' : 'low'
-  }
-  return 'strong'
-}
-
-/** Consecutive missed days ending yesterday — what the fading and out copy counts. */
-export function missedRun(streak: StreakSummary | null, today: string | null): number {
-  if (!streak || !today) return 0
-  const missed = new Set<string>(streak.missedDates)
-  let run = 0
-  const cursor = new Date(`${today}T00:00:00Z`)
-  for (;;) {
-    cursor.setUTCDate(cursor.getUTCDate() - 1)
-    const iso = cursor.toISOString().slice(0, 10)
-    if (!missed.has(iso)) break
-    run++
-    if (run > 400) break
-  }
-  return run
-}
+export { missedRun, streakStage, streakState } from './streak-stage'
+export type { StreakStage, StreakState } from './streak-stage'
 
 /**
  * "Begin study" pressed today.

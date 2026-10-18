@@ -51,6 +51,25 @@ export async function enqueue(
   return clientId
 }
 
+/**
+ * Drops queued, not yet sent items of one kind for one record — what an Undo does to a removal that
+ * has not left the phone. Sending the removal and the restore together would put both in one
+ * server transaction, where they get the same time and the restore is refused as not newer.
+ */
+export async function discardQueued(
+  entity: OutboxEntity,
+  op: 'upsert' | 'delete',
+  recordId: string,
+): Promise<void> {
+  const db = await getDatabase()
+  await db.runAsync(
+    `delete from outbox where entity = ? and op = ? and json_extract(payload, '$.id') = ?`,
+    entity,
+    op,
+    recordId,
+  )
+}
+
 export async function pending(limit = 200): Promise<OutboxItem[]> {
   const db = await getDatabase()
   const rows = await db.getAllAsync<{
@@ -105,6 +124,26 @@ export async function recordFailure(clientIds: string[], error: string): Promise
     error,
     ...clientIds,
   )
+}
+
+/** How many queued items have used up their attempts: safe on the phone, but no longer being sent. */
+export async function stuckCount(): Promise<number> {
+  const db = await getDatabase()
+  const row = await db.getFirstAsync<{ n: number }>(
+    'select count(*) as n from outbox where attempts >= ?',
+    MAX_ATTEMPTS,
+  )
+  return row?.n ?? 0
+}
+
+/** Gives every stuck item a fresh set of attempts: what "Try again" does. */
+export async function retryStuck(): Promise<void> {
+  const db = await getDatabase()
+  await db.runAsync(
+    'update outbox set attempts = 0, last_error = null where attempts >= ?',
+    MAX_ATTEMPTS,
+  )
+  log.info('outbox', 'stuck items given another go')
 }
 
 /** Items that have exhausted their retries, for the settings screen to surface. */

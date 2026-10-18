@@ -3,17 +3,8 @@ import { meetsCompletionBar } from '@abide/domain'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native'
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { RevealScrollView } from '../../src/components/RevealScrollView'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PaperBackdrop } from '../../src/components/Backdrop'
 import { ElfieCard } from '../../src/components/ElfieCard'
@@ -348,7 +339,7 @@ export default function DevotionDetail() {
     <View style={styles.screen}>
       <PaperBackdrop />
 
-      <ScrollView
+      <RevealScrollView
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top, paddingBottom: insets.bottom + 40 },
@@ -651,7 +642,7 @@ export default function DevotionDetail() {
             )}
           </View>
         </View>
-      </ScrollView>
+      </RevealScrollView>
 
       <ElfieCard
         visible={earlyCard !== null}

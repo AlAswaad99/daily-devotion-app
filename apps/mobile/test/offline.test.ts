@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isServerRefusal, serial, settle, timeoutSignal, withPending } from '../src/lib/offline'
+import { countsAgainstItem, isServerRefusal, serial, settle, timeoutSignal, withPending } from '../src/lib/offline'
 
 describe('a pending patch', () => {
   it('is laid over the server row, so a stale answer cannot undo an edit', () => {
@@ -77,5 +77,24 @@ describe('serial', () => {
     const run = serial()
     await expect(run(async () => Promise.reject(new Error('no')))).rejects.toThrow('no')
     await expect(run(async () => 'still works')).resolves.toBe('still works')
+  })
+})
+
+describe('which failures count against queued items', () => {
+  it('ignores a request that never arrived', () => {
+    expect(countsAgainstItem({ message: 'Network request failed' })).toBe(false)
+    expect(countsAgainstItem({ message: 'timeout', code: '' })).toBe(false)
+    expect(countsAgainstItem(null)).toBe(false)
+  })
+
+  it('ignores an expired session and a server that has not had the migration', () => {
+    expect(countsAgainstItem({ code: 'PGRST301', message: 'JWT expired' })).toBe(false)
+    expect(countsAgainstItem({ code: 'PGRST202', message: 'could not find the function' })).toBe(false)
+  })
+
+  it('counts the server answering with an error', () => {
+    expect(countsAgainstItem({ code: '23514', message: 'check violation' })).toBe(true)
+    expect(countsAgainstItem({ code: 'P0001', message: 'raised' })).toBe(true)
+    expect(countsAgainstItem({ code: 'XX000', message: 'internal error' })).toBe(true)
   })
 })

@@ -21,6 +21,7 @@ export type PageMessage =
   | { t: 'ready' }
   | { t: 'change'; html: string }
   | { t: 'height'; v: number }
+  | { t: 'caret'; top: number; bottom: number }
   | { t: 'focus' }
   | { t: 'blur' }
   | ({ t: 'state' } & EditorState)

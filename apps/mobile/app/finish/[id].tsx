@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View,
-} from 'react-native'
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native'
+import { RevealScrollView } from '../../src/components/RevealScrollView'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useProfile } from '../../src/lib/profile'
 import {
-  completeDay, getCompletion, getDay, getReflections, saveReflection, type LocalDay,
+  completeDay, getCompletion, getDay, getReflections, localStreak, saveReflection, type LocalDay,
 } from '../../src/data/repository'
 import { PaperBackdrop } from '../../src/components/Backdrop'
 import { ElfieCard } from '../../src/components/ElfieCard'
 import { Icon } from '../../src/components/Icon'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
 import { ReflectionField } from '../../src/components/ReflectionField'
+import { StreakMomentView } from '../../src/components/StreakMomentView'
 import { BackButton, Body, Kicker, PaperCard, Title } from '../../src/components/ui'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
 import { log } from '../../src/lib/log'
+import { streakMoment, type StreakMoment } from '../../src/lib/streak-view'
 
 /** The reading page's checkpoint key; the finished day no longer needs it. */
 const progressKey = (dayId: string) => `abide.reading.${dayId}`
@@ -47,7 +48,7 @@ export default function FinishDevotion() {
     depth?: string
     early?: string
   }>()
-  const { language, t, refresh } = useProfile()
+  const { language, t, refresh, profile, streak } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const f = fonts(language)
@@ -61,6 +62,8 @@ export default function FinishDevotion() {
   const [error, setError] = useState<string | null>(null)
   /** Elfie's "well done", shown once the day has been recorded. */
   const [celebrating, setCelebrating] = useState(false)
+  /** When the day added to the streak, the bigger celebration that shows instead. */
+  const [moment, setMoment] = useState<StreakMoment | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -105,6 +108,10 @@ export default function FinishDevotion() {
         })
         await AsyncStorage.removeItem(progressKey(day.id))
         await refresh()
+        // What the streak was and is, for the moment: a day that adds to it gets the full
+        // celebration, one read late or on a day that changes nothing gets Elfie's word.
+        const after = profile ? await localStreak(profile.joined_on) : null
+        setMoment(streakMoment(streak, after))
       }
       if (alreadyDone) {
         leave()
@@ -118,7 +125,7 @@ export default function FinishDevotion() {
       setError(e instanceof Error ? e.message : String(e))
       setSaving(false)
     }
-  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, leave])
+  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, leave, profile, streak])
 
   if (loading) {
     return (
@@ -145,7 +152,7 @@ export default function FinishDevotion() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <PaperBackdrop />
-      <ScrollView
+      <RevealScrollView
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top, paddingBottom: insets.bottom + 40 },
@@ -200,10 +207,12 @@ export default function FinishDevotion() {
             />
           </View>
         </View>
-      </ScrollView>
+      </RevealScrollView>
+
+      <StreakMomentView moment={celebrating ? moment : null} language={language} onClose={leave} />
 
       <ElfieCard
-        visible={celebrating}
+        visible={celebrating && moment === null}
         language={language}
         mood="pleased"
         title={t('elfieDoneTitle')}

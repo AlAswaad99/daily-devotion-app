@@ -17,6 +17,14 @@ import { auditEnabled, loadAudit, useAudit } from '../src/lib/audit'
 import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
 import { capFontScale } from '../src/lib/responsive'
 import { UndoHost } from '../src/components/notes/UndoToast'
+import { FocusGuard } from '../src/components/FocusGuard'
+import { KeyboardShrink } from '../src/components/KeyboardShrink'
+
+/*
+ * A build with the developer tools records its log from the first line; any other build skips this
+ * entirely. The test is written out (see src/dev/flag.ts) so Metro can drop the require.
+ */
+if (process.env.EXPO_PUBLIC_DEV_TOOLS === '1') require('../src/dev/log-buffer').installLogCapture()
 
 /* People may enlarge text in their phone's settings, but only so far: see capFontScale. */
 capFontScale(1.3)
@@ -184,6 +192,7 @@ function RootLayoutInner() {
         <StatusBar style={scheme === 'dark' ? 'light' : 'auto'} />
         <SafeAreaInsetsContext.Provider value={audit.insets ? DESIGN_INSETS : null}>
         <BottomSheetModalProvider>
+        <KeyboardShrink>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.color.bg } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="welcome" />
@@ -198,11 +207,13 @@ function RootLayoutInner() {
           <Stack.Screen name="bible-compare" options={{ presentation: 'modal' }} />
           <Stack.Screen name="focus-history" options={{ presentation: 'modal' }} />
         </Stack>
+        </KeyboardShrink>
         </BottomSheetModalProvider>
         </SafeAreaInsetsContext.Provider>
         {/* The Undo line for deletions, over whichever screen is showing. It sits outside the
             audit override above, which can leave no safe-area value for it to read. */}
         <UndoHost />
+        <FocusGuard />
       </ProfileProvider>
       </SessionProvider>
     </SafeAreaProvider>

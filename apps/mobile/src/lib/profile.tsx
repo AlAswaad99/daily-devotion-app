@@ -9,8 +9,8 @@ import { useSession } from './session'
 import { translate, type StringKey } from './i18n'
 import { log } from './log'
 import { clearLocalData, getMeta, setMeta, META_TODAY } from '../db/database'
-import { localStreak, ministryToday } from '../data/repository'
-import { pendingCount } from '../sync/outbox'
+import { localStreak, ministryToday, todayIsStale } from '../data/repository'
+import { pendingCount, retryStuck, stuckCount } from '../sync/outbox'
 import { flushSoon, isOnline, syncNow } from '../sync/sync'
 import { isServerRefusal, REQUEST_TIMEOUT_MS, serial, settle, timeoutSignal, withPending } from './offline'
 import { flushPreferences } from './notification-prefs'
@@ -49,10 +49,19 @@ interface ProfileValue {
   /** Computed locally so it is correct with no network; the server's value wins on sync. */
   streak: StreakSummary | null
   loading: boolean
-  /** Today in ministry time, cached from the last sync — never the device clock. */
+  /**
+   * Today in ministry time: the date the server last reported, moved forward by the phone's clock
+   * (in Addis Ababa time) once it has passed that date, so a night spent offline rolls over.
+   */
   today: string | null
+  /** The phone has passed the last date the server reported: today's devotion has not synced yet. */
+  todayStale: boolean
   /** Queued writes not yet acknowledged, so the UI can say so honestly. */
   queued: number
+  /** Queued writes that have used up their attempts: kept on the phone, no longer being sent. */
+  stuck: number
+  /** Gives the stuck writes another go and syncs at once. */
+  retryStuck: () => Promise<void>
   refresh: () => Promise<void>
   sync: (options?: { force?: boolean; full?: boolean }) => Promise<void>
   t: (key: StringKey, vars?: Record<string, string | number>) => string
@@ -76,7 +85,9 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<ProfileRow | null>(null)
   const [streak, setStreak] = useState<StreakSummary | null>(null)
   const [today, setToday] = useState<string | null>(null)
+  const [todayStale, setTodayStale] = useState(false)
   const [queued, setQueued] = useState(0)
+  const [stuck, setStuck] = useState(0)
   const [loading, setLoading] = useState(true)
   /** Bumped whenever the ladder should be re-planned: after every refresh, and when a switch changes. */
   const [planVersion, setPlanVersion] = useState(0)
@@ -283,11 +294,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const cachedToday = await ministryToday()
-    setToday(cachedToday)
+    setToday(await ministryToday())
+    setTodayStale(await todayIsStale())
 
     if (current) setStreak(await localStreak(current.joined_on))
-    setQueued(await pendingCount())
+    const [owed, retired] = await Promise.all([pendingCount(), stuckCount()])
+    setQueued(owed - retired)
+    setStuck(retired)
     setLoading(false)
     setPlanVersion((v) => v + 1)
 
@@ -301,7 +314,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     log.info('profile', 'sync finished', result)
     if (result.today) {
       await setMeta(META_TODAY, result.today)
-      setToday(result.today)
+      setToday(await ministryToday())
+      setTodayStale(await todayIsStale())
     }
     await refresh()
   }, [refresh, pushPending])
@@ -407,13 +421,19 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       streak: shownStreak,
       loading,
       today,
+      todayStale,
       queued,
+      stuck,
+      retryStuck: async () => {
+        await retryStuck()
+        await sync({ force: true })
+      },
       refresh,
       sync,
       language,
       t: (key, vars) => translate(key, language, vars),
     }),
-    [profile, updateProfile, shownStreak, loading, today, queued, refresh, sync, language],
+    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, refresh, sync, language],
   )
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>

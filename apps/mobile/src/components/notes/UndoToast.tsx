@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useProfile } from '../../lib/profile'
+import { log } from '../../lib/log'
 import { fonts, theme, themedStyles } from '../../lib/theme'
 
 /**
@@ -13,12 +14,14 @@ import { fonts, theme, themedStyles } from '../../lib/theme'
  * `showUndo` is a plain function, and `UndoHost` — mounted once, in the root layout — is what
  * draws it. A new toast replaces the one showing; pressing Undo runs its callback and clears it.
  */
-const VISIBLE_MS = 6000
+const VISIBLE_MS = 8000
 
 interface Toast {
   id: number
   message: string
   onUndo: () => void
+  /** On a screen with the floating tab bar, the line sits above it instead of under it. */
+  aboveNav: boolean
 }
 
 let current: Toast | null = null
@@ -37,10 +40,11 @@ export function hideUndo(): void {
   publish(null)
 }
 
-export function showUndo(message: string, onUndo: () => void): void {
+export function showUndo(message: string, onUndo: () => void, options: { aboveNav?: boolean } = {}): void {
   if (timer) clearTimeout(timer)
   counter += 1
-  publish({ id: counter, message, onUndo })
+  log.info('undo', 'offered', { message })
+  publish({ id: counter, message, onUndo, aboveNav: options.aboveNav ?? false })
   timer = setTimeout(hideUndo, VISIBLE_MS)
 }
 
@@ -64,7 +68,7 @@ function ToastView({ toast }: { toast: Toast }) {
   return (
     <Animated.View
       entering={FadeInDown.duration(220)}
-      style={[styles.wrap, { bottom: 24 + insets.bottom }]}
+      style={[styles.wrap, { bottom: (toast.aboveNav ? theme.layout.navClearance - 14 : 24) + insets.bottom }]}
       pointerEvents="box-none"
     >
       <View style={styles.toast} accessibilityLiveRegion="polite">
@@ -79,8 +83,13 @@ function ToastView({ toast }: { toast: Toast }) {
             // Once: a double tap must not restore twice.
             if (pressed.current) return
             pressed.current = true
+            log.info('undo', 'pressed', { message: toast.message })
             hideUndo()
-            toast.onUndo()
+            try {
+              toast.onUndo()
+            } catch (e) {
+              log.error('undo', 'could not undo', e)
+            }
           }}
         >
           <Text style={[styles.undoText, { fontFamily: f.uiMedium }]}>{t('undo')}</Text>

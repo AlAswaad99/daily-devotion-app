@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Circle, Path } from 'react-native-svg'
 import {
   ethiopicMonthDays, ethiopicMonthStartsOn, gregorianRange, monthName, PAGUME,
   type Language,
@@ -149,7 +149,7 @@ export function StreakCalendar({
               >
                 {day.ethiopicDay}
               </Text>
-              <CellFace state={state} />
+              <CellFace state={state} size={15} />
             </Pressable>
           )
         })}
@@ -181,9 +181,9 @@ export function numberColour(state: DayFace | undefined, isToday: boolean): stri
  * the rest of the app uses for a rescued streak rather than being flattened into the
  * lime of a day that was simply read.
  */
-export function CellFace({ state }: { state?: DayFace | undefined }) {
+export function CellFace({ state, size = 22 }: { state?: DayFace | undefined; size?: number }) {
   if (state === undefined || state === 'future' || state === 'preJoin') {
-    return <View style={styles.faceSlot} />
+    return <View style={{ height: size }} />
   }
 
   const smiling = state !== 'missed'
@@ -197,15 +197,17 @@ export function CellFace({ state }: { state?: DayFace | undefined }) {
           : theme.color.missed
 
   return (
-    <View style={styles.faceSlot}>
-      <Svg width={15} height={15} viewBox="0 0 15 15">
-        {/* Eyes, then a mouth that curves the other way when the day was missed. */}
-        <Path d="M5,5.5 L5,6.5" stroke={colour} strokeWidth="1.6" strokeLinecap="round" />
-        <Path d="M10,5.5 L10,6.5" stroke={colour} strokeWidth="1.6" strokeLinecap="round" />
+    <View style={{ height: size, justifyContent: 'center' }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        {/* A disc in the day's colour, so the face reads as a face even from across a room. */}
+        <Circle cx="12" cy="12" r="10.5" fill={colour} fillOpacity={0.2} stroke={colour} strokeWidth="1.6" />
+        {/* Eyes, then a wide mouth that curves the other way when the day was missed. */}
+        <Circle cx="8.6" cy="9.4" r="1.5" fill={colour} />
+        <Circle cx="15.4" cy="9.4" r="1.5" fill={colour} />
         <Path
-          d={smiling ? 'M4.5,9 A3.6,3.6 0 0 0 10.5,9' : 'M4.5,10.5 A3.6,3.6 0 0 1 10.5,10.5'}
+          d={smiling ? 'M7,13.4 Q12,19.2 17,13.4' : 'M7,17.6 Q12,11.8 17,17.6'}
           stroke={colour}
-          strokeWidth="1.6"
+          strokeWidth="2.2"
           strokeLinecap="round"
           fill="none"
         />
@@ -296,9 +298,6 @@ const styles = themedStyles(() => StyleSheet.create({
     borderColor: theme.color.accentBright,
   },
   day: { fontSize: 9.5 },
-  /* Reserved whether or not a face is drawn, so rows do not jump. */
-  faceSlot: { height: 15, justifyContent: 'center' },
-
   footer: {
     marginTop: theme.space(1.5),
     textAlign: 'center',

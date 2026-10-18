@@ -1,3 +1,4 @@
+import { useKeyboardHeight } from '../lib/keyboard'
 import { useEffect, useState } from 'react'
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
@@ -100,6 +101,8 @@ export function FilterSheet({
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
+  /* A sheet in its own window is not shrunk with the app: it lifts itself above the keyboard. */
+  const keyboard = useKeyboardHeight()
   /*
    * Pixel limits, not percentages. A percentage max-height resolves against a parent whose own
    * height is "as tall as its content", which on a phone came out too small and cut the list of
@@ -135,7 +138,7 @@ export function FilterSheet({
       onRequestClose={onClose}
     >
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('cancel')}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.avoid}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.avoid, { paddingBottom: keyboard }]}>
           <Pressable
             style={[styles.sheet, { maxHeight: sheetMax, paddingBottom: 30 + insets.bottom }]}
             onPress={() => {}}

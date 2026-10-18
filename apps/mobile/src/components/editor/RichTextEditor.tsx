@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useReveal } from '../RevealScrollView'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { editorPage } from '../../lib/rich-editor-page'
 import { toEditorHtml } from '../../lib/rich-text'
@@ -44,6 +45,8 @@ export function RichTextEditor({
   style,
 }: RichTextEditorProps) {
   const web = useRef<WebView>(null)
+  const box = useRef<View>(null)
+  const reveal = useReveal()
   const palette = editorTheme()
   /* The page is built once: reloading it would throw away the caret and the undo history. */
   const [source] = useState(() => ({ html: editorPage({ theme: palette, placeholder, fontSize }) }))
@@ -100,6 +103,10 @@ export function RichTextEditor({
         case 'height':
           setHeight(Math.max(minHeight, m.v))
           break
+        case 'caret':
+          /* The system cannot see into the page, so the screen is asked to scroll to the caret. */
+          if (box.current) reveal?.reveal(box.current, m.top, m.bottom)
+          break
         case 'focus':
           typing.current = true
           if (blurTimer.current) clearTimeout(blurTimer.current)
@@ -115,11 +122,11 @@ export function RichTextEditor({
           break
       }
     },
-    [onChange, minHeight],
+    [onChange, minHeight, reveal],
   )
 
   return (
-    <View style={[styles.wrap, style]}>
+    <View ref={box} collapsable={false} style={[styles.wrap, style]}>
       <View style={{ height }}>
         <WebView
           ref={web}

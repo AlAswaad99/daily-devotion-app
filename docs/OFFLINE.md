@@ -17,7 +17,7 @@ edit.
 | Notification switches | `notif.prefs` + `notif.prefs.pending` | `notification_prefs` upsert, in the background | last change wins |
 | Theme, colour theme, reader text size, custom prayer times | AsyncStorage / meta | not synced (a preference about this phone) | — |
 
-Online by nature, and said so on screen: **streak repair** (credits and rules live on the server),
+Online by nature, and said so on screen: **restoring a streak** (the round's restores are counted on the server),
 sign-in, joining with a code, onboarding's profile creation, and deleting your data.
 
 ## The pending patch

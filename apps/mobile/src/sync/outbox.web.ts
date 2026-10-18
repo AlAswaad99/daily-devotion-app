@@ -6,3 +6,9 @@
 export async function pendingCount(): Promise<number> {
   return 0
 }
+
+export async function stuckCount(): Promise<number> {
+  return 0
+}
+
+export async function retryStuck(): Promise<void> {}

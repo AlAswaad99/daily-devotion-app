@@ -158,6 +158,10 @@ green tick that proved nothing would be worse than no test.
 consecutive calendar days. Gaps between books, unpublished rounds, and the round
 boundary all fall out of that one sentence instead of needing three special cases.
 
+> **Superseded.** The two repair rules described below (`double_up` and `monthly_credit`) were
+> replaced by the per-round restore pool; the streak now starts at seven days. The current rules,
+> with every case and a worked example, are in [STREAK.md](STREAK.md).
+
 **Backfill and repair stay distinct**, which the spec flags as where bugs will live:
 
 | | Marks the day read | Restores the streak |

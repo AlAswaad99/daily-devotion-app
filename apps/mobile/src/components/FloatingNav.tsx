@@ -7,6 +7,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs'
 import { Icon, type IconName } from './Icon'
+import { useKeyboardHeight } from '../lib/keyboard'
 import { useNavVisibility } from '../lib/nav-visibility'
 import { useProfile } from '../lib/profile'
 import { useScheme } from '../lib/theme-provider'
@@ -37,7 +38,10 @@ const TABS: Record<string, IconName> = {
 export function FloatingNav({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   /* The bar lives in the tab layout, above every screen, so it has to subscribe to the theme itself. */
   useScheme()
-  const { hidden } = useNavVisibility()
+  const { hidden: scrolledAway } = useNavVisibility()
+  /* With the keyboard up the bar would ride on top of it, in the way of what is being typed. */
+  const keyboard = useKeyboardHeight()
+  const hidden = scrolledAway || keyboard > 0
   const { language } = useProfile()
   const reduced = useReducedMotion()
   const shift = useSharedValue(0)

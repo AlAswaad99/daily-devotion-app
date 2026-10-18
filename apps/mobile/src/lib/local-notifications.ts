@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
 import type { IsoDate } from '@abide/domain'
-import { getAllCompletions, getLadderDays, serverStreak } from '../data/repository'
+import { getAllCompletions, getLadderDays } from '../data/repository'
 import type { ProfileRow } from './profile'
 import { log } from './log'
 import { DEFAULT_TEMPLATES, mergeTemplate } from './notification-copy'
@@ -112,10 +112,9 @@ async function run(profile: ProfileRow): Promise<void> {
     })
   }
 
-  const [days, completions, streak, memberEnabled, templates] = await Promise.all([
+  const [days, completions, memberEnabled, templates] = await Promise.all([
     getLadderDays(),
     getAllCompletions(),
-    serverStreak(),
     loadMemberSwitches(),
     loadTemplates(),
   ])
@@ -132,7 +131,6 @@ async function run(profile: ProfileRow): Promise<void> {
     now: new Date(),
     days,
     completions: completions.map((c) => ({ devotionDayId: c.devotion_day_id, method: c.method })),
-    repairCredits: streak?.repair_credits ?? 0,
     memberEnabled,
     templates,
   })

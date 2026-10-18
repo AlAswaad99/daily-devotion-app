@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="temuagn_widget_label">Temuagn</string>
+  <string name="temuagn_widget_label">Elfegn</string>
   <string name="temuagn_widget_description">Your streak and today\'s devotion</string>
 </resources>

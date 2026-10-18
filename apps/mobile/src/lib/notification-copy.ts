@@ -59,10 +59,10 @@ export const DEFAULT_TEMPLATES: Record<LadderKind, LadderTemplate> = {
   },
   repair_available: {
     enabled: true,
-    title_en: 'You can repair your streak',
-    title_am: 'ተከታታይህን መጠገን ትችላለህ',
-    body_en: 'A day you missed can still be put right.',
-    body_am: 'ያመለጠህ ቀን አሁንም ሊስተካከል ይችላል።',
+    title_en: 'Your streak is on hold',
+    title_am: 'ተከታታይህ ቆሟል',
+    body_en: 'Your shields can still save it before it slips away.',
+    body_am: 'ሳይጠፋ ጋሻዎችህ አሁንም ሊያድኑት ይችላሉ።',
     variants: [],
   },
   comeback_d3: {

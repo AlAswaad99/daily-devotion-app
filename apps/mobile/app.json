@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Temuagn",
+    "name": "Elfegn",
     "slug": "temuagn",
     "scheme": "temuagn",
     "version": "0.1.0",
@@ -25,8 +25,8 @@
       "output": "single",
       "bundler": "metro",
       "favicon": "./assets/images/icon.png",
-      "name": "Temuagn",
-      "shortName": "Temuagn",
+      "name": "Elfegn",
+      "shortName": "Elfegn",
       "themeColor": "#0a1005",
       "backgroundColor": "#0a1005",
       "display": "standalone"

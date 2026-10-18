@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { DayScene } from '../../src/components/DayScene'
 import { FlameButton } from '../../src/components/Flame'
 import { Icon } from '../../src/components/Icon'
+import { useRestoreFlow } from '../../src/components/RestoreFlow'
+import { ShieldIcon } from '../../src/components/ShieldIcon'
 import { Mascot } from '../../src/components/Mascot'
 import { accessoryForPart } from '../../src/lib/mascot-accessory'
 import { InkCard, Kicker, RiseFade, Subtitle, UiText } from '../../src/components/ui'
@@ -31,6 +33,8 @@ import { WEEKDAYS, lineHeightFor, translate } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { StartDisclaimer } from '../../src/components/StartDisclaimer'
+import { SyncNotice } from '../../src/components/SyncNotice'
+import { ReminderAccessNotice } from '../../src/components/ReminderAccessNotice'
 import { getPreferences } from '../../src/lib/notifications'
 import { useProfile } from '../../src/lib/profile'
 import { useSession } from '../../src/lib/session'
@@ -73,10 +77,10 @@ export default function Today() {
     profile,
     streak,
     today,
+    todayStale,
     loading: profileLoading,
     language,
     sync,
-    queued,
   } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -117,6 +121,9 @@ export default function Today() {
     setLoading(false)
   }, [today])
 
+  /* A streak on hold can be saved from here, without going to look for how. */
+  const rescue = useRestoreFlow({ summary: streak, after: load })
+
   useEffect(() => {
     void load()
   }, [load])
@@ -139,7 +146,8 @@ export default function Today() {
   /* The phone beyond the app: the widget shows this, the alarm rings at the window's start, and the
      icon follows the holiday. Each is a no-op without the native side. */
   useEffect(() => {
-    pushWidget({ language, streak: streak?.current ?? 0, day, done: complete })
+    // A day still locked has no content to show; the widget then says to open the app.
+    pushWidget({ language, streak: streak?.current ?? 0, day: day?.locked ? null : day, done: complete })
   }, [language, streak, day, complete])
 
   useEffect(() => {
@@ -254,7 +262,10 @@ export default function Today() {
 
   /* The states that replace the devotion card, each a message rather than a study. */
   const notice =
-    !loading && (!today || staleLocked)
+    /* Past the last date the server reported, with nothing readable for today: say so, and that reading still counts. */
+    !loading && todayStale && (!day || day.locked)
+      ? { kicker: t('todayNotArrived'), body: t('todayNotArrivedBody'), retry: true }
+      : !loading && (!today || staleLocked)
       ? { kicker: t('notSyncedYet'), body: t('notSyncedYetBody'), retry: true }
       : !loading && !day && cached?.days === 0
         ? { kicker: t('noContentYet'), body: t('noContentYetBody'), retry: true }
@@ -367,6 +378,27 @@ export default function Today() {
         style={[styles.cardSlot, { bottom: layout.cardBottom }]}
         onLayout={(e) => setCardStackHeight(e.nativeEvent.layout.height)}
       >
+        {streak?.held && (
+          <RiseFade duration={500}>
+            <InkCard style={styles.holdBanner}>
+              <ShieldIcon size={26} />
+              <Text style={[styles.holdBannerText, { fontFamily: f.uiMedium }]} numberOfLines={2}>
+                {t('holdBanner', { number: streak.held.number })}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.holdBannerAction}
+                disabled={rescue.busy}
+                onPress={rescue.start}
+              >
+                <Text style={[styles.holdBannerActionText, { fontFamily: f.labelStrong }]}>
+                  {t('holdBannerAction')}
+                </Text>
+              </Pressable>
+            </InkCard>
+          </RiseFade>
+        )}
+
         {day && !notice && (
           <RiseFade duration={500}>
             <Pressable accessibilityRole="button" onPress={open}>
@@ -458,11 +490,8 @@ export default function Today() {
           </RiseFade>
         )}
 
-        {queued > 0 && (
-          <Text style={[styles.queued, { fontFamily: f.ui }]}>
-            {t('waitingToSync', { count: queued })}
-          </Text>
-        )}
+        <SyncNotice tone="ink" />
+        <ReminderAccessNotice enabled={remindersOn} variant="line" />
       </View>
 
       {/*
@@ -488,6 +517,8 @@ export default function Today() {
           />
         }
       />
+
+      {rescue.ui}
 
       <StartDisclaimer
         visible={disclaimerOpen}
@@ -554,6 +585,10 @@ const styles = themedStyles(() => StyleSheet.create({
   },
 
   cardSlot: { position: 'absolute', left: 18, right: 18, gap: 9, zIndex: 4 },
+  holdBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 14 },
+  holdBannerText: { flex: 1, fontSize: 13.5, color: theme.color.onInkBright },
+  holdBannerAction: { backgroundColor: theme.color.flame, borderRadius: theme.radius.pill, paddingVertical: 8, paddingHorizontal: 14 },
+  holdBannerActionText: { fontSize: 12.5, color: theme.color.inkDeep },
   card: { padding: 15, paddingLeft: 17, gap: 11 },
   cardCompact: { padding: 12, paddingLeft: 14, gap: 9 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
@@ -596,9 +631,4 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   retryText: { fontSize: 13, color: theme.color.accentBright },
 
-  queued: {
-    textAlign: 'center',
-    fontSize: 11.5,
-    color: theme.color.onInkDim,
-  },
 }))

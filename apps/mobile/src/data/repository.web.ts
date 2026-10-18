@@ -1,9 +1,10 @@
 import {
-  computeStreak, type CompletionMethod, type IsoDate, type LibraryDay, type ScriptureRef,
-  type StreakSummary,
+  computeStreak, type CompletionMethod, type IsoDate, type LibraryDay, type ScheduledDay,
+  type ScriptureRef, type StreakSummary,
 } from '@abide/domain'
 import { getStore, applyOutboxItem, type Row } from '../db/webStore'
 import { log } from '../lib/log'
+import { supabase } from '../lib/supabase'
 
 /**
  * The web twin of `repository.ts`. Same exported shapes, so no screen needs to know
@@ -79,6 +80,11 @@ export async function ministryToday(): Promise<string | null> {
   return (await getStore()).today
 }
 
+/** The web build has no offline mode, so today is never behind. */
+export async function todayIsStale(): Promise<boolean> {
+  return false
+}
+
 export interface ServerStreak {
   current: number
   best: number
@@ -144,11 +150,16 @@ export async function getAllCompletions(): Promise<LocalCompletion[]> {
   return Array.from(s.completions.values()).map(toCompletion)
 }
 
-export async function getScheduledDays(): Promise<Array<{ id: string; date: IsoDate }>> {
+export async function getScheduledDays(): Promise<ScheduledDay[]> {
   const s = await getStore()
+  const roundOf = new Map(s.books.map((b) => [b.id as string, (b.round_id as string | undefined) ?? null]))
   return s.days
     .filter((d) => d.scheduled_date)
-    .map((d) => ({ id: d.id as string, date: d.scheduled_date as IsoDate }))
+    .map((d) => ({
+      id: d.id as string,
+      date: d.scheduled_date as IsoDate,
+      roundId: roundOf.get(d.book_id as string) ?? null,
+    }))
 }
 
 export async function localStreak(joinedOn: string): Promise<StreakSummary | null> {
@@ -165,6 +176,32 @@ export async function localStreak(joinedOn: string): Promise<StreakSummary | nul
     joinedOn: joinedOn as IsoDate,
     today: today as IsoDate,
   })
+}
+
+export type RestoreResult =
+  | { ok: true; restoredTo: number }
+  | { ok: false; reason: 'offline' | 'nothing' | 'failed'; message?: string }
+
+export async function restoreStreak(held: { dayIds: string[]; restoredTo: number }): Promise<RestoreResult> {
+  const { data, error } = await supabase.rpc('restore_streak')
+  if (error) {
+    log.error('repository', 'restore refused', error)
+    if (!error.code) return { ok: false, reason: 'offline' }
+    if (error.code === '22023') return { ok: false, reason: 'nothing', message: error.message }
+    return { ok: false, reason: 'failed', message: error.message }
+  }
+  const s = await getStore()
+  const now = new Date().toISOString()
+  for (const id of held.dayIds) {
+    s.completions.set(id, {
+      devotion_day_id: id,
+      method: 'repair',
+      counted_for_streak: 1,
+      completed_at: now,
+    })
+  }
+  if (data) s.streak = data as never
+  return { ok: true, restoredTo: held.restoredTo }
 }
 
 export async function completeDay(day: {

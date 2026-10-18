@@ -146,7 +146,7 @@ export function ReflectionsList({ top }: { top: ReactElement }) {
             if (entry.noteId !== null) {
               const gone = await deleteNote(entry.noteId)
               await reload()
-              if (gone) showUndo(t('reflectionDeleted'), () => void restoreNote(gone).then(reload))
+              if (gone) showUndo(t('reflectionDeleted'), () => void restoreNote(gone).then(reload), { aboveNav: true })
               return
             }
             const rows = (await getReflections(entry.dayId)).filter((r) =>
@@ -158,7 +158,7 @@ export function ReflectionsList({ top }: { top: ReactElement }) {
                 for (const r of rows) await saveReflection(entry.dayId, r.question_ordinal, r.body)
                 await reload()
               })()
-            })
+            }, { aboveNav: true })
           })()
         },
       },

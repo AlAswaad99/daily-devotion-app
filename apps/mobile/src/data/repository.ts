@@ -1,13 +1,15 @@
 import {
-  computeStreak, type CompletionMethod, type IsoDate, type LibraryDay, type ScriptureRef,
-  type StreakSummary,
+  computeStreak, type CompletionMethod, type IsoDate, type LibraryDay, type ScheduledDay,
+  type ScriptureRef, type StreakSummary,
 } from '@abide/domain'
 import { getDatabase, getMeta, META_STREAK, META_TODAY } from '../db/database'
 import { BOOKS_SQL, LIBRARY_DAYS_SQL } from './queries'
 import { enqueue } from '../sync/outbox'
 import { syncNow } from '../sync/sync'
 import { log } from '../lib/log'
+import { supabase } from '../lib/supabase'
 import { noteDevotionFinished } from '../lib/device-sync'
+import { effectiveToday, todayIsAhead } from '../lib/ministry-day'
 
 /**
  * Everything the screens read comes from here, and here reads only the local
@@ -64,8 +66,17 @@ const DAY_COLUMNS = `
   r.phase_code, r.round_code, r.main_verse_en, r.main_verse_am
 `
 
+/**
+ * Today in ministry time: the server's date from the last sync, moved forward by the phone's
+ * clock when the phone has since passed it (see `effectiveToday`).
+ */
 export async function ministryToday(): Promise<string | null> {
-  return getMeta(META_TODAY)
+  return effectiveToday(await getMeta(META_TODAY))
+}
+
+/** Whether the phone's clock is past the last date the server reported, i.e. today has not synced. */
+export async function todayIsStale(): Promise<boolean> {
+  return todayIsAhead(await getMeta(META_TODAY))
 }
 
 export interface ServerStreak {
@@ -157,12 +168,18 @@ export async function getAllCompletions(): Promise<LocalCompletion[]> {
   )
 }
 
-export async function getScheduledDays(): Promise<Array<{ id: string; date: IsoDate }>> {
+/**
+ * Every scheduled day, past and still to come, with its round: the streak's restores are a share of
+ * the whole round, so it needs to know how long the round is and which days are in it.
+ */
+export async function getScheduledDays(): Promise<ScheduledDay[]> {
   const db = await getDatabase()
-  const rows = await db.getAllAsync<{ id: string; scheduled_date: string }>(
-    'select id, scheduled_date from devotion_days where scheduled_date is not null order by scheduled_date',
+  const rows = await db.getAllAsync<{ id: string; scheduled_date: string; round_id: string | null }>(
+    `select d.id, d.scheduled_date, b.round_id
+     from devotion_days d left join books b on b.id = d.book_id
+     where d.scheduled_date is not null order by d.scheduled_date`,
   )
-  return rows.map((r) => ({ id: r.id, date: r.scheduled_date as IsoDate }))
+  return rows.map((r) => ({ id: r.id, date: r.scheduled_date as IsoDate, roundId: r.round_id }))
 }
 
 /**
@@ -172,7 +189,7 @@ export async function getScheduledDays(): Promise<Array<{ id: string; date: IsoD
  * a week of reminders without asking anyone.
  */
 export async function getLadderDays(): Promise<
-  Array<{ id: string; date: IsoDate; bookId: string; dayNumber: number }>
+  Array<{ id: string; date: IsoDate; bookId: string; dayNumber: number; roundId: string | null }>
 > {
   const db = await getDatabase()
   const rows = await db.getAllAsync<{
@@ -180,15 +197,18 @@ export async function getLadderDays(): Promise<
     scheduled_date: string
     book_id: string
     day_number: number
+    round_id: string | null
   }>(
-    `select id, scheduled_date, book_id, day_number from devotion_days
-     where scheduled_date is not null order by scheduled_date`,
+    `select d.id, d.scheduled_date, d.book_id, d.day_number, b.round_id
+     from devotion_days d left join books b on b.id = d.book_id
+     where d.scheduled_date is not null order by d.scheduled_date`,
   )
   return rows.map((r) => ({
     id: r.id,
     date: r.scheduled_date as IsoDate,
     bookId: r.book_id,
     dayNumber: r.day_number,
+    roundId: r.round_id,
   }))
 }
 
@@ -211,6 +231,42 @@ export async function localStreak(joinedOn: string): Promise<StreakSummary | nul
     joinedOn: joinedOn as IsoDate,
     today: today as IsoDate,
   })
+}
+
+export type RestoreResult =
+  | { ok: true; restoredTo: number }
+  | { ok: false; reason: 'offline' | 'nothing' | 'failed'; message?: string }
+
+/**
+ * Spend restores to save the held streak.
+ *
+ * The one streak action that cannot happen offline: the restores are the server's to count, and a
+ * restore that only the phone believed in would be taken back at the next sync. The server decides
+ * what is restorable, and this writes down what it did, so the streak is right before the next pull.
+ */
+export async function restoreStreak(held: { dayIds: string[]; restoredTo: number }): Promise<RestoreResult> {
+  const { error } = await supabase.rpc('restore_streak')
+  if (error) {
+    log.error('repository', 'restore refused', error)
+    // No code means the request never reached the server; with one, the server said no.
+    if (!error.code) return { ok: false, reason: 'offline' }
+    if (error.code === '22023') return { ok: false, reason: 'nothing', message: error.message }
+    return { ok: false, reason: 'failed', message: error.message }
+  }
+  const db = await getDatabase()
+  const now = new Date().toISOString()
+  for (const id of held.dayIds) {
+    await db.runAsync(
+      `insert into day_completions (devotion_day_id, method, counted_for_streak, completed_at,
+         reading_seconds, scroll_depth, pending)
+       values (?, 'repair', 1, ?, 0, 0, 0)
+       on conflict(devotion_day_id) do update set method = 'repair', counted_for_streak = 1, pending = 0`,
+      id, now,
+    )
+  }
+  log.info('repository', 'restored the held streak', { days: held.dayIds.length })
+  void syncNow({ force: true })
+  return { ok: true, restoredTo: held.restoredTo }
 }
 
 /**
@@ -252,8 +308,9 @@ export async function completeDay(day: {
     confirmed_early: day.confirmedEarly,
   })
 
-  // Tell the alarm, which may ring while the app is closed, that today is read.
-  noteDevotionFinished()
+  // Tell the alarm, which may ring while the app is closed, that today is read. Catching up on an
+  // earlier day says nothing about today, so it must not silence tomorrow morning's alarm.
+  if (day.scheduledDate === today) noteDevotionFinished()
 
   log.info('repository', 'completed day locally', { day: day.id, guess })
   // Fire and forget: if there is no network this is a no-op and the item waits.

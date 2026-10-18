@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useKeyboardHeight } from '../../lib/keyboard'
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native'
@@ -32,6 +33,8 @@ export function NameDialog({
   language: Language
 }) {
   const [value, setValue] = useState(initial)
+  /* A dialog in its own window is not shrunk with the app: it lifts itself above the keyboard. */
+  const keyboard = useKeyboardHeight()
   const [tried, setTried] = useState(false)
   const f = fonts(language)
 
@@ -59,7 +62,7 @@ export function NameDialog({
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onCancel}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.centre}
+        style={[styles.centre, { paddingBottom: keyboard }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityRole="none" />
         <View style={styles.card}>

@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, {
   Circle,
@@ -18,6 +18,7 @@ import { Kicker } from '../../src/components/ui'
 import { endSession, startSession } from '../../src/data/prayer'
 import { alert } from '../../src/lib/alert'
 import { useCustomPresets } from '../../src/lib/focus-presets'
+import { cancelFocusDone, scheduleFocusDone } from '../../src/lib/focus-notice'
 import { lineHeightFor } from '../../src/lib/i18n'
 import { log } from '../../src/lib/log'
 import { useNavVisibility } from '../../src/lib/nav-visibility'
@@ -109,6 +110,14 @@ export default function Focus() {
     }, []),
   )
 
+  /* Coming back from Android's settings screen, what was granted has changed. */
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setCanSilence(focus.canSilence())
+    })
+    return () => sub.remove()
+  }, [])
+
   /* The nav slides away for the length of a session, and comes back with it. */
   useEffect(() => {
     setHidden(running)
@@ -134,12 +143,31 @@ export default function Focus() {
       setSessionId(null)
       endsAt.current = null
       focus.endSession()
+      /*
+       * The end-of-session notice is for someone who is not looking. Ending by hand, or
+       * finishing with the app in front, has already said it; finishing in the background
+       * is the case it exists for, so it is left to arrive.
+       */
+      if (!completed || AppState.currentState === 'active') void cancelFocusDone()
       setFinished({ seconds: elapsed, interruptions })
 
       await endSession(id, elapsed, completed, interruptions)
     },
     [sessionId, minutes, interruptions],
   )
+
+  /*
+   * Ending early asks once, and says what it does to progress: nothing is lost either way, the
+   * session is kept with the time actually prayed.
+   */
+  const confirmEnd = useCallback(() => {
+    const left = endsAt.current ? Math.max(0, (endsAt.current - Date.now()) / 1000) : 0
+    const elapsed = minutes * 60 - left
+    alert(t('focusEndTitle'), t('focusEndBody', { time: mmss(elapsed) }), [
+      { text: t('focusKeepPraying'), style: 'cancel' },
+      { text: t('focusEnd'), onPress: () => void stop(false) },
+    ])
+  }, [minutes, stop, t])
 
   // The clock. A second is plenty; nothing here is animated frame by frame.
   useEffect(() => {
@@ -178,7 +206,16 @@ export default function Focus() {
     setRemaining(minutes * 60)
     // The service owns the session from here: it holds the deadline, silences the
     // phone, and restores it whatever becomes of this JavaScript.
-    focus.beginSession(minutes * 60 * 1000)
+    focus.beginSession(minutes * 60 * 1000, {
+      title: t('focusServiceTitle'),
+      silenced: t('focusServiceSilenced'),
+      plain: t('focusServicePlain'),
+    })
+    void scheduleFocusDone({
+      endsAt: endsAt.current,
+      title: t('focusDoneNoticeTitle'),
+      body: t('focusDoneNoticeBody', { n: minutes }),
+    })
     setSessionId(await startSession())
   }
 
@@ -338,10 +375,10 @@ export default function Focus() {
         <View style={styles.controls}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('retry')}
+            accessibilityLabel={t('focusStartOver')}
             style={styles.side}
             onPress={() => {
-              if (running) void stop(false)
+              if (running) return confirmEnd()
               setFinished(null)
             }}
           >
@@ -352,7 +389,7 @@ export default function Focus() {
             accessibilityRole="button"
             accessibilityLabel={running ? t('focusEnd') : t('focusBegin')}
             style={styles.play}
-            onPress={() => (running ? void stop(false) : void begin())}
+            onPress={() => (running ? confirmEnd() : void begin())}
           >
             {/* The light comes from the upper left, as it does on every lime surface. */}
             <Svg width={84} height={84} style={StyleSheet.absoluteFill}>
@@ -383,7 +420,21 @@ export default function Focus() {
           </View>
         )}
 
-        {/* {!running && focus.canBlock() && !canSilence && (
+        {/*
+          What this session will do to the phone, said before it begins: silencing is only
+          real on Android with the one permission granted, and the screen must not imply more.
+        */}
+        {!running && focus.canBlock() && canSilence && (
+          <Text style={[styles.promise, { fontFamily: f.ui }]}>
+            {t('focusWillSilence', { n: minutes })}
+          </Text>
+        )}
+        {!running && !focus.canBlock() && Platform.OS !== 'ios' && (
+          <Text style={[styles.promise, { fontFamily: f.ui }]}>{t('focusWillNotSilence')}</Text>
+        )}
+
+        {/* Android: the one permission, asked for on its own settings screen. */}
+        {!running && focus.canBlock() && !canSilence && (
           <Pressable
             accessibilityRole="button"
             style={styles.card}
@@ -393,8 +444,19 @@ export default function Focus() {
               {t('focusAllowTitle')}
             </Kicker>
             <Text style={[styles.cardBody, { fontFamily: f.body }]}>{t('focusAllowBody')}</Text>
+            <Text style={[styles.cardAction, { fontFamily: f.label }]}>{t('focusAllowAction')}</Text>
           </Pressable>
-        )} */}
+        )}
+
+        {/* iPhone: apps cannot turn Do Not Disturb on, so say what the member can do instead. */}
+        {!running && Platform.OS === 'ios' && (
+          <View style={styles.card}>
+            <Kicker language={language} size={9.5} colour={theme.color.onInkSecondary}>
+              {t('focusIosTitle')}
+            </Kicker>
+            <Text style={[styles.cardBody, { fontFamily: f.body }]}>{t('focusIosBody')}</Text>
+          </View>
+        )}
 
         {/*
           Said once, afterwards, without judgement. "You stepped away twice" is a
@@ -538,4 +600,6 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: 6,
   },
   cardBody: { fontSize: 14, color: theme.color.onInkSecondary },
+  cardAction: { fontSize: 13, color: theme.color.accentBright, marginTop: 2 },
+  promise: { marginTop: 18, fontSize: 12.5, color: theme.color.onInkDim, textAlign: 'center' },
 }))

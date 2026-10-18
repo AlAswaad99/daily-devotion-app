@@ -70,7 +70,7 @@
       android:layout_marginTop="2dp"
       android:ellipsize="end"
       android:maxLines="2"
-      android:text="Temuagn"
+      android:text="Elfegn"
       android:textColor="#F4F2E2"
       android:textSize="16sp"
       android:textStyle="bold" />

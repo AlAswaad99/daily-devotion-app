@@ -21,10 +21,12 @@ describe('the streak strip', () => {
     expect(weekdayOf('2026-10-14')).toBe(3)
   })
 
-  it('only offers 3 or 7', () => {
+  it('only offers 3, 7 or 30', () => {
     expect(isStripLength(3)).toBe(true)
     expect(isStripLength(7)).toBe(true)
+    expect(isStripLength(30)).toBe(true)
     expect(isStripLength(5)).toBe(false)
     expect(isStripLength('7')).toBe(false)
+    expect(isStripLength(14)).toBe(false)
   })
 })

@@ -33,6 +33,13 @@ vi.mock('../src/sync/outbox', () => ({
     queued.push({ entity, payload, op })
     return 'client-id'
   },
+  // What has not been sent yet can be taken back: the list is the unsent queue.
+  discardQueued: async (entity: string, op: string, id: string) => {
+    for (let i = queued.length - 1; i >= 0; i--) {
+      const q = queued[i]!
+      if (q.entity === entity && q.op === op && q.payload.id === id) queued.splice(i, 1)
+    }
+  },
 }))
 vi.mock('../src/sync/sync', () => ({ flushSoon: () => {} }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => `id-${++nextId}` }))
@@ -125,12 +132,22 @@ describe('deleting and restoring', () => {
     const removal = queued.at(-1)!
     expect(removal).toMatchObject({ entity: 'note', op: 'delete' })
     expect((removal.payload.at as string) > made.updated_at).toBe(true)
+    const removedAt = removal.payload.at as string
 
     await notes.restoreNote(gone!)
     expect(await notes.getNote(made.id)).toMatchObject({ body: 'keep me' })
     const back = queued.at(-1)!
     expect(back.op).toBe('upsert')
-    expect((back.payload.updated_at as string) > (removal.payload.at as string)).toBe(true)
+    expect((back.payload.updated_at as string) > removedAt).toBe(true)
+  })
+
+  it('cancels a removal that has not been sent, so the two never travel together', async () => {
+    // Sent together they would share one server time, and the restore would be refused as no newer.
+    const made = await notes.createNote({ kind: 'custom', body: 'keep me' })
+    const gone = await notes.deleteNote(made.id)
+    await notes.restoreNote(gone!)
+    expect(queued.filter((q) => q.op === 'delete')).toEqual([])
+    expect(queued.at(-1)).toMatchObject({ op: 'upsert', payload: { id: made.id, body: 'keep me' } })
   })
 })
 

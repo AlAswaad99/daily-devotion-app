@@ -6,6 +6,7 @@ import { markSynced, storePulled, type PrayerSession as PrayerSessionRow } from 
 import {
   getDatabase, getMeta, setMeta, META_LAST_PULL, META_SERVER_TIME, META_STREAK, META_TODAY,
 } from '../db/database'
+import { countsAgainstItem, type ClientError } from '../lib/offline'
 import { pending, recordFailure, reject, remove } from './outbox'
 
 /**
@@ -126,60 +127,82 @@ export function flushSoon(delayMs = 3000): void {
   }, delayMs)
 }
 
+type QueuedItems = Awaited<ReturnType<typeof pending>>
+
+/**
+ * Sends `items` with `send`, which throws on failure, and keeps one bad row from holding the rest
+ * hostage.
+ *
+ * A request that never arrived (no signal, a timeout) is rethrown untouched: it says nothing
+ * about the rows, so it is not counted against them and they go again at the next sync. When the
+ * server answers with an error and the batch had more than one item, the items are sent one at a
+ * time, in order, so the row at fault is the only one charged an attempt and everything else
+ * lands. The count of items the server took is returned.
+ */
+async function sendIsolating(items: QueuedItems, send: (batch: QueuedItems) => Promise<number>): Promise<number> {
+  try {
+    return await send(items)
+  } catch (error) {
+    if (!countsAgainstItem(error as ClientError)) throw error
+    const message = error instanceof Error ? error.message : String((error as ClientError).message ?? error)
+    if (items.length === 1) {
+      await recordFailure([items[0]!.client_id], message)
+      throw error
+    }
+
+    log.info('sync', 'a batch was refused; sending its items one at a time', { items: items.length })
+    let taken = 0
+    for (const item of items) {
+      try {
+        taken += await send([item])
+      } catch (single) {
+        if (!countsAgainstItem(single as ClientError)) throw single
+        await recordFailure([item.client_id], single instanceof Error ? single.message : String((single as ClientError).message ?? single))
+      }
+    }
+    return taken
+  }
+}
+
 /**
  * Entities that go to a function of their own (reader marks, notes). A server that has not had
  * the migration yet answers "no such function"; that is not the rows' fault, so it does not count
  * against them — they wait.
  */
-async function flushTo(
-  rpc: 'sync_reader_data' | 'sync_notes_data',
-  items: Awaited<ReturnType<typeof pending>>,
-): Promise<number> {
+async function flushTo(rpc: 'sync_reader_data' | 'sync_notes_data', items: QueuedItems): Promise<number> {
   if (items.length === 0) return 0
-  const { data, error } = await supabase.rpc(rpc, {
-    p_items: items.map((i) => ({
-      client_id: i.client_id,
-      entity: i.entity,
-      op: i.op,
-      payload: i.payload,
-    })),
-  })
 
-  if (error) {
-    const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message)
+  const send = async (batch: QueuedItems): Promise<number> => {
+    const { data, error } = await supabase.rpc(rpc, {
+      p_items: batch.map((i) => ({
+        client_id: i.client_id,
+        entity: i.entity,
+        op: i.op,
+        payload: i.payload,
+      })),
+    })
+    if (error) throw error
+
+    const result = data as { rejected?: Array<{ client_id: string }> }
+    const rejectedIds = (result.rejected ?? []).map((r) => r.client_id).filter(Boolean)
+    await reject(rejectedIds, `server rejected ${rpc} item`)
+    const accepted = batch.map((i) => i.client_id).filter((id) => !rejectedIds.includes(id))
+    await remove(accepted)
+    return accepted.length
+  }
+
+  try {
+    return await sendIsolating(items, send)
+  } catch (error) {
+    const e = error as ClientError
+    const missing = e.code === 'PGRST202' || /could not find the function/i.test(e.message ?? '')
     if (missing) log.info('sync', `${rpc} is not on the server yet; keeping the items queued`)
-    else await recordFailure(items.map((i) => i.client_id), error.message)
     return 0
   }
-
-  const result = data as { rejected?: Array<{ client_id: string }> }
-  const rejectedIds = (result.rejected ?? []).map((r) => r.client_id).filter(Boolean)
-  await reject(rejectedIds, `server rejected ${rpc} item`)
-  const accepted = items.map((i) => i.client_id).filter((id) => !rejectedIds.includes(id))
-  await remove(accepted)
-  return accepted.length
 }
 
-async function doFlush(): Promise<number> {
-  const all = await pending()
-  if (all.length === 0) return 0
-
-  const readerItems = all.filter((i) => READER_ENTITIES.has(i.entity))
-  const notesItems = all.filter((i) => NOTES_ENTITIES.has(i.entity))
-  const items = all.filter((i) => !READER_ENTITIES.has(i.entity) && !NOTES_ENTITIES.has(i.entity))
-
-  let sentReader = 0
-  try {
-    sentReader = await flushTo('sync_reader_data', readerItems)
-    sentReader += await flushTo('sync_notes_data', notesItems)
-  } catch (error) {
-    log.info('sync', 'reader marks and notes did not send', {
-      message: error instanceof Error ? error.message : String(error),
-    })
-  }
-  if (items.length === 0) return sentReader
-
-  log.info('sync', `flushing ${items.length} queued item(s)`)
+/** One call to `sync_outbox`; throws the server's error, and returns how many items it took. */
+async function sendOutbox(items: QueuedItems): Promise<number> {
   const { data, error } = await supabase.rpc('sync_outbox', {
     p_items: items.map((i) => ({
       client_id: i.client_id,
@@ -188,13 +211,7 @@ async function doFlush(): Promise<number> {
       payload: i.payload,
     })),
   })
-
-  if (error) {
-    // A network or server failure: keep the items and count the attempt so a
-    // permanently broken row eventually stops being retried.
-    await recordFailure(items.map((i) => i.client_id), error.message)
-    throw error
-  }
+  if (error) throw error
 
   const result = data as {
     applied: number
@@ -228,7 +245,30 @@ async function doFlush(): Promise<number> {
     .filter(Boolean)
   await markSynced(prayed)
 
-  return acceptedIds.length + sentReader
+  return acceptedIds.length
+}
+
+async function doFlush(): Promise<number> {
+  const all = await pending()
+  if (all.length === 0) return 0
+
+  const readerItems = all.filter((i) => READER_ENTITIES.has(i.entity))
+  const notesItems = all.filter((i) => NOTES_ENTITIES.has(i.entity))
+  const items = all.filter((i) => !READER_ENTITIES.has(i.entity) && !NOTES_ENTITIES.has(i.entity))
+
+  let sentReader = 0
+  try {
+    sentReader = await flushTo('sync_reader_data', readerItems)
+    sentReader += await flushTo('sync_notes_data', notesItems)
+  } catch (error) {
+    log.info('sync', 'reader marks and notes did not send', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+  if (items.length === 0) return sentReader
+
+  log.info('sync', `flushing ${items.length} queued item(s)`)
+  return sentReader + (await sendIsolating(items, sendOutbox))
 }
 
 async function pull(full: boolean): Promise<number> {

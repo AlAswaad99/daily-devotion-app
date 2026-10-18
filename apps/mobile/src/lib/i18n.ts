@@ -6,7 +6,7 @@ import type { Language, PartOfDay } from '@abide/domain'
  * translation is caught before publish rather than degrading silently in the app.
  */
 const strings = {
-  appName: { en: 'Temuagn', am: 'ጠሟኝ' },
+  appName: { en: 'Elfegn', am: 'እልፍኝ' },
 
   todayGreeting: { en: 'Good morning', am: 'እንደምን አደርክ' },
   /* Upper-cased: it is the ink card's kicker, and Ethiopic has no case to transform. */
@@ -63,14 +63,7 @@ const strings = {
   dayNumber: { en: 'Day {n}', am: 'ቀን {n}' },
   noStreakYet: { en: 'Start today', am: 'ዛሬ ጀምር' },
 
-  repairTitle: { en: 'Repair your streak', am: 'ተከታታይህን ጠግን' },
-  repairBody: {
-    en: 'You missed {date}. Reading it now marks it done, but the streak stays broken unless you repair it.',
-    am: '{date} አምልጦሃል። አሁን ማንበብ እንደተጠናቀቀ ያደርገዋል፣ ነገር ግን ካልጠገንከው ተከታታዩ የተቋረጠ ሆኖ ይቀራል።',
-  },
-  repair: { en: 'Repair', am: 'ጠግን' },
-  backfillOnly: { en: 'Just read it', am: 'ብቻ አንብበው' },
-  repaired: { en: 'Repaired', am: 'ተጠግኗል' },
+  repaired: { en: 'Restored', am: 'ተመልሷል' },
   backfilled: { en: 'Read late', am: 'ዘግይቶ የተነበበ' },
   missed: { en: 'Missed', am: 'ያመለጠ' },
   beforeYouJoined: { en: 'Before you joined', am: 'ከመቀላቀልህ በፊት' },
@@ -118,8 +111,8 @@ const strings = {
   },
   tour3Title: { en: 'Keep the streak going', am: 'ተከታታይነትህን ጠብቅ' },
   tour3Body: {
-    en: 'Finish a devotion each day to grow your streak. Miss a day and you can repair it \u2014 and I\u2019ll cheer every time you finish.',
-    am: 'ተከታታይነትህን ለማሳደግ በየቀኑ አንድ ጥሞና ጨርስ። አንድ ቀን ብታጣ መጠገን ትችላለህ — በጨረስክ ቁጥር አበረታሃለሁ።',
+    en: 'Read seven days in a row to light your streak. After that, a shield can cover a day you miss \u2014 and I\u2019ll cheer every time you finish.',
+    am: 'ተከታታይነትህን ለማብራት ሰባት ቀን በተከታታይ አንብብ። ከዚያ በኋላ አንድ ቀን ብታጣ ጋሻ ሊሸፍነው ይችላል — በጨረስክ ቁጥር አበረታሃለሁ።',
   },
   tour4Title: { en: 'The Bible, notes and prayer', am: 'መጽሐፍ ቅዱስ፣ ማስታወሻ እና ጸሎት' },
   tour4Body: {
@@ -136,7 +129,7 @@ const strings = {
   widgetToday: { en: 'TODAY', am: 'ዛሬ' },
   widgetDone: { en: 'Done', am: 'ተጠናቋል' },
   widgetRead: { en: 'Tap to read', am: 'ለማንበብ ንካ' },
-  widgetStale: { en: 'Open Temuagn for today\u2019s devotion', am: 'የዛሬውን ጥሞና ለማየት ጠሟኝን ክፈት' },
+  widgetStale: { en: 'Open Elfegn for today\u2019s devotion', am: 'የዛሬውን ጥሞና ለማየት እልፍኝን ክፈት' },
   alarmTitle: { en: 'Time for your devotion', am: 'የጥሞና ጊዜህ ነው' },
   alarmBody: { en: '{name}, today\u2019s devotion is waiting for you.', am: '{name}፣ የዛሬው ጥሞና ይጠብቅሃል።' },
   alarmBodyPlain: { en: 'Today\u2019s devotion is waiting for you.', am: 'የዛሬው ጥሞና ይጠብቅሃል።' },
@@ -178,6 +171,12 @@ const strings = {
   addNote: { en: 'Add a note', am: 'ማስታወሻ ጨምር' },
   folderAll: { en: 'All notes', am: 'ሁሉም ማስታወሻዎች' },
   folderUntitled: { en: 'Untitled', am: 'ርዕስ አልባ' },
+  folderBack: { en: 'Folders', am: 'አቃፊዎች' },
+  folderEmpty: { en: 'Empty', am: 'ባዶ' },
+  filterType: { en: 'Type', am: 'ዓይነት' },
+  typeAll: { en: 'All', am: 'ሁሉም' },
+  typeVerse: { en: 'On a verse', am: 'በጥቅስ ላይ' },
+  typeCustom: { en: 'My own', am: 'የራሴ' },
   folderNew: { en: 'New folder', am: 'አዲስ አቃፊ' },
   folderRename: { en: 'Rename folder', am: 'አቃፊውን ሰይም' },
   folderDelete: { en: 'Delete folder', am: 'አቃፊውን አጥፋ' },
@@ -269,19 +268,112 @@ const strings = {
     en: '{count} saved on this phone, waiting for a connection',
     am: '{count} በዚህ ስልክ ተቀምጧል፣ ግንኙነት እየጠበቀ ነው',
   },
-  offline: { en: 'Offline', am: 'ከመስመር ውጭ' },
-  repairNeedsConnection: {
-    en: 'Repairing a missed day needs a connection, because the repair is counted on the server. It will be offered again when you are back online.',
-    am: 'ያመለጠን ቀን መጠገን ግንኙነት ያስፈልገዋል፣ ምክንያቱም ጥገናው በአገልጋዩ ላይ ይቆጠራል። እንደገና ስትገናኝ ይቀርባል።',
+  syncStuckOne: {
+    en: '1 thing couldn’t reach the server. It’s still safe on this phone.',
+    am: '1 ነገር ወደ አገልጋዩ መድረስ አልቻለም። አሁንም በዚህ ስልክ ላይ ደህና ነው።',
   },
-  repairCouldNotReach: {
+  syncStuckMany: {
+    en: '{count} things couldn’t reach the server. They’re still safe on this phone.',
+    am: '{count} ነገሮች ወደ አገልጋዩ መድረስ አልቻሉም። አሁንም በዚህ ስልክ ላይ ደህና ናቸው።',
+  },
+  offline: { en: 'Offline', am: 'ከመስመር ውጭ' },
+  shieldTitle: { en: 'STREAK SHIELDS', am: 'የተከታታይ ጋሻዎች' },
+  shieldLeft: { en: '{left} of {total} left', am: 'ከ{total} ውስጥ {left} ቀርተዋል' },
+  shieldCovers: { en: 'Each shield covers one missed day.', am: 'እያንዳንዱ ጋሻ አንድ ያመለጠ ቀን ይሸፍናል።' },
+  shieldLocked: {
+    en: 'Read 7 days in a row to earn {total} shields for this round.',
+    am: '{total} ጋሻዎችን ለዚህ ዙር ለማግኘት 7 ቀናት በተከታታይ አንብብ።',
+  },
+  shieldInfoLabel: { en: 'How shields work', am: 'ጋሻዎች እንዴት ይሠራሉ' },
+  shieldInfo1: {
+    en: 'Each round gives you shields: 15% of its days, rounded up. This round has {days} days, so {total} shields.',
+    am: 'እያንዳንዱ ዙር ጋሻዎችን ይሰጥሃል፦ ከቀናቱ 15% (ወደ ላይ ተጠጋግቶ)። ይህ ዙር {days} ቀናት አሉት፣ ስለዚህ {total} ጋሻዎች።',
+  },
+  shieldInfo2: {
+    en: 'You earn them once you have read 7 days in a row in the round.',
+    am: 'በዙሩ ውስጥ 7 ቀናት በተከታታይ ካነበብህ በኋላ ታገኛቸዋለህ።',
+  },
+  shieldInfo3: {
+    en: 'A shield covers one day you missed, and that day counts toward your streak.',
+    am: 'አንድ ጋሻ አንድ ያመለጠህን ቀን ይሸፍናል፣ ያ ቀንም ወደ ተከታታይህ ይቆጠራል።',
+  },
+  shieldInfo4: {
+    en: 'When you miss days, your streak waits on hold for as long as your shields can cover every missed day. Use them now, or read on and use them later.',
+    am: 'ቀናት ሲያመልጡህ፣ ጋሻዎችህ ያመለጡትን ሁሉ መሸፈን እስከቻሉ ድረስ ተከታታይህ ቆሞ ይጠብቃል። አሁን ተጠቀማቸው፣ ወይም እያነበብክ በኋላ ተጠቀማቸው።',
+  },
+  shieldInfo5: {
+    en: 'Shields you do not use stay behind when the round ends. The next round gives you a fresh set.',
+    am: 'ያልተጠቀምካቸው ጋሻዎች ዙሩ ሲያበቃ ይቀራሉ። ቀጣዩ ዙር አዲስ ስብስብ ይሰጥሃል።',
+  },
+  shieldInfoClose: { en: 'Got it', am: 'ገባኝ' },
+  holdTitle: { en: 'Your {number}-day streak is on hold', am: 'የ{number} ቀን ተከታታይህ ቆሟል' },
+  holdBody: { en: 'You missed {missedText}. Shields can save it.', am: '{missed} ቀን አምልጠዋል። ጋሻዎች ሊያድኑት ይችላሉ።' },
+  holdUseOne: { en: 'Use 1 shield to save it', am: 'ለማዳን 1 ጋሻ ተጠቀም' },
+  holdUseMany: { en: 'Use {cost} shields to save it', am: 'ለማዳን {cost} ጋሻዎችን ተጠቀም' },
+  holdAfter: { en: '{after} left afterwards \u00b7 becomes a {to}-day streak', am: 'ከዚያ በኋላ {after} ይቀራሉ \u00b7 የ{to} ቀን ተከታታይ ይሆናል' },
+  holdBanner: { en: 'Your {number}-day streak is on hold', am: 'የ{number} ቀን ተከታታይህ ቆሟል' },
+  holdBannerAction: { en: 'Save it', am: 'አድነው' },
+  confirmTitle: { en: 'Save your {number}-day streak?', am: 'የ{number} ቀን ተከታታይህን ታድናለህ?' },
+  confirmBodyOne: {
+    en: 'This uses 1 of your {left} shields to cover the day you missed. Your streak becomes {to} days.',
+    am: 'ያመለጠህን ቀን ለመሸፈን ከ{left} ጋሻዎችህ 1 ይጠቀማል። ተከታታይህ {to} ቀናት ይሆናል።',
+  },
+  confirmBodyMany: {
+    en: 'This uses {cost} of your {left} shields to cover the {cost} days you missed. Your streak becomes {to} days.',
+    am: 'ያመለጡህን {cost} ቀናት ለመሸፈን ከ{left} ጋሻዎችህ {cost} ይጠቀማል። ተከታታይህ {to} ቀናት ይሆናል።',
+  },
+  confirmUse: { en: 'Use shields', am: 'ጋሻዎችን ተጠቀም' },
+  confirmNot: { en: 'Not now', am: 'አሁን አይደለም' },
+  restoring: { en: 'Saving your streak\u2026', am: 'ተከታታይህን በማዳን ላይ\u2026' },
+  restoreNeedsConnection: {
+    en: 'Using shields needs a connection, because the server counts them. It will be offered again when you are back online.',
+    am: 'ጋሻዎችን መጠቀም ግንኙነት ያስፈልገዋል፣ ምክንያቱም የሚቆጥራቸው አገልጋዩ ነው። እንደገና ስትገናኝ ይቀርባል።',
+  },
+  restoreCouldNotReach: {
     en: 'Could not reach the server. Nothing was changed — try again when you have a connection.',
     am: 'አገልጋዩን ማግኘት አልተቻለም። ምንም አልተለወጠም — ግንኙነት ሲኖርህ እንደገና ሞክር።',
+  },
+  restoreNothing: {
+    en: 'There is nothing to save right now.',
+    am: 'አሁን የሚድን ምንም ነገር የለም።',
+  },
+  buildingTitle: { en: 'BUILDING YOUR STREAK', am: 'ተከታታይህን በመገንባት ላይ' },
+  buildingOf: { en: '{run} of 7', am: '{run} ከ7' },
+  momentContinue: { en: 'Continue', am: 'ቀጥል' },
+  momentBuildingTitle: { en: 'Day {run} of 7', am: 'ቀን {run} ከ7' },
+  momentBuildingBody: {
+    en: '{more} in a row lights your streak.',
+    am: 'ተከታታይህን ለማብራት {left} ተጨማሪ ቀናት በተከታታይ አንብብ።',
+  },
+  momentUnlockedTitle: { en: 'Streak unlocked!', am: 'ተከታታይ ተከፈተ!' },
+  momentUnlockedBody: {
+    en: 'Seven days in a row. This round now gives you {total} shields \u2014 one for each missed day you want to cover.',
+    am: 'ሰባት ቀን በተከታታይ። ይህ ዙር አሁን {total} ጋሻዎችን ይሰጥሃል — ለእያንዳንዱ ለመሸፈን ለምትፈልገው ያመለጠ ቀን አንድ።',
+  },
+  momentStreakTitle: { en: 'Day {count}!', am: 'ቀን {count}!' },
+  momentStreakBody: {
+    en: 'Your streak grows to {count}. Keep the fire burning.',
+    am: 'ተከታታይህ ወደ {count} አደገ። እሳቱ እንዲነድ አድርግ።',
+  },
+  momentMilestoneTitle: { en: '{count} days!', am: '{count} ቀናት!' },
+  momentMilestoneBody: {
+    en: 'A {count}-day streak. I am so proud of you.',
+    am: 'የ{count} ቀን ተከታታይ። በአንተ በጣም ኮርቻለሁ።',
+  },
+  momentRestoredTitle: { en: 'Streak saved', am: 'ተከታታዩ ዳነ' },
+  momentRestoredBody: {
+    en: 'Your streak is back at {count} days. {remaining} shields left this round.',
+    am: 'ተከታታይህ ወደ {count} ቀናት ተመልሷል። በዚህ ዙር {remaining} ጋሻዎች ቀርተዋል።',
   },
   notSyncedYet: { en: 'Not synced yet', am: 'ገና አልተመሳሰለም' },
   notSyncedYetBody: {
     en: "This phone has not reached the server yet, so it does not know what today's devotion is.",
     am: 'ይህ ስልክ ገና ወደ አገልጋዩ አልደረሰም፣ ስለዚህ የዛሬው ጥናት ምን እንደሆነ አያውቅም።',
+  },
+  todayNotArrived: { en: 'Today’s devotion hasn’t reached this phone yet', am: 'የዛሬው ጥሞና ገና ወደዚህ ስልክ አልደረሰም' },
+  todayNotArrivedBody: {
+    en: 'Connect for a moment to download it. Reading it any time today still counts toward your streak.',
+    am: 'ለአፍታ ከኢንተርኔት ጋር ተገናኝ። ዛሬ በማንኛውም ሰዓት ብታነበው ለተከታታይህ ይቆጠራል።',
   },
   noContentYet: { en: 'Nothing downloaded yet', am: 'ገና ምንም አልወረደም' },
   noContentYetBody: {
@@ -304,11 +396,55 @@ const strings = {
   focusUninterrupted: { en: 'Undisturbed.', am: 'ሳትቋረጥ።' },
   /* Counted, stated, and left there. A mirror, not a scold. */
   focusSteppedAway: { en: 'Stepped away', am: 'ወጣህ' },
-  focusAllowTitle: { en: 'Allow silencing', am: 'ጸጥታን ፍቀድ' },
+  focusAllowTitle: { en: 'Silence notifications while you pray', am: 'በምትጸልይበት ጊዜ ማሳወቂያዎችን ጸጥ አድርግ' },
   focusAllowBody: {
-    en: 'Android asks for this once, on its own settings screen. Without it the timer still works, but notifications will not be silenced.',
-    am: 'አንድሮይድ ይህን አንድ ጊዜ በራሱ የቅንብር ገጽ ይጠይቃል። ያለ እሱ ሰዓት ቆጣሪው ይሰራል፣ ግን ማሳወቂያዎች ጸጥ አይሉም።',
+    en: 'Android asks for this once, on its own settings screen. Without it the timer still works, but your phone may ring.',
+    am: 'አንድሮይድ ይህን አንድ ጊዜ በራሱ የቅንብር ገጽ ይጠይቃል። ያለ እሱ ሰዓት ቆጣሪው ይሰራል፣ ግን ስልክህ ሊደውል ይችላል።',
   },
+  focusAllowAction: { en: 'Open settings', am: 'ቅንብሮችን ክፈት' },
+  focusWillSilence: {
+    en: 'Notifications will be silenced for {n} min.',
+    am: 'ማሳወቂያዎች ለ{n} ደቂቃ ጸጥ ይላሉ።',
+  },
+  focusWillNotSilence: { en: 'Notifications will stay on.', am: 'ማሳወቂያዎች እንደ ነበሩ ይቆያሉ።' },
+  focusIosTitle: { en: 'Want quiet?', am: 'ጸጥታ ትፈልጋለህ?' },
+  focusIosBody: {
+    en: 'iPhone doesn’t let apps turn on Do Not Disturb. Before you begin, swipe down for Control Center and tap Focus.',
+    am: 'አይፎን መተግበሪያዎች “አትረብሽ”ን እንዲያበሩ አይፈቅድም። ከመጀመርህ በፊት ወደ ታች ጎትተህ የቁጥጥር ማዕከሉን ክፈትና ትኩረትን ንካ።',
+  },
+  focusEndTitle: { en: 'End now?', am: 'አሁን ይቁም?' },
+  focusEndBody: {
+    en: 'You prayed {time}. That’s saved either way.',
+    am: '{time} ጸልየሃል። በሁለቱም መንገድ ይቀመጣል።',
+  },
+  focusKeepPraying: { en: 'Keep praying', am: 'መጸለይ ቀጥል' },
+  focusStartOver: { en: 'Start over', am: 'እንደገና ጀምር' },
+  focusServiceTitle: { en: 'Praying', am: 'በጸሎት ላይ' },
+  focusServiceSilenced: { en: 'Notifications are silenced', am: 'ማሳወቂያዎች ጸጥ ብለዋል' },
+  focusServicePlain: { en: 'Prayer in progress', am: 'ጸሎት በሂደት ላይ' },
+  focusDoneNoticeTitle: { en: 'Your time of prayer is complete', am: 'የጸሎት ጊዜህ ተጠናቅቋል' },
+  focusDoneNoticeBody: {
+    en: '{n} minutes. Notifications are back to normal.',
+    am: '{n} ደቂቃ። ማሳወቂያዎች ወደ ነበሩበት ተመልሰዋል።',
+  },
+  remindersBlockedTitle: { en: 'Reminders can’t reach you', am: 'ማስታወሻዎች ሊደርሱህ አይችሉም' },
+  remindersBlockedBody: {
+    en: 'Notifications are turned off for Elfegn on this phone, so your daily reminder won’t arrive.',
+    am: 'በዚህ ስልክ ላይ ለእልፍኝ ማሳወቂያዎች ጠፍተዋል፣ ስለዚህ የዕለት ማስታወሻህ አይደርስህም።',
+  },
+  remindersBlockedAction: { en: 'Turn on in settings', am: 'በቅንብሮች ውስጥ አብራ' },
+  remindersAskTitle: { en: 'Allow reminders', am: 'ማስታወሻዎችን ፍቀድ' },
+  remindersAskBody: {
+    en: 'Elfegn needs your OK before it can send your daily reminder.',
+    am: 'የዕለት ማስታወሻህን ለመላክ እልፍኝ ፈቃድህን ይፈልጋል።',
+  },
+  remindersAskAction: { en: 'Allow', am: 'ፍቀድ' },
+  batteryHintTitle: { en: 'Reminder not arriving on time?', am: 'ማስታወሻው በሰዓቱ አይደርስም?' },
+  batteryHintBody: {
+    en: 'Some phones stop apps in the background to save battery. Open Elfegn’s settings and set Battery to “Unrestricted”.',
+    am: 'አንዳንድ ስልኮች ባትሪ ለመቆጠብ ከበስተጀርባ ያሉ መተግበሪያዎችን ያቆማሉ። የእልፍኝን ቅንብሮች ከፍተህ ባትሪን “ያልተገደበ” አድርግ።',
+  },
+  focusRestoredTitle: { en: 'Notifications are back', am: 'ማሳወቂያዎች ተመልሰዋል' },
   focusRestored: {
     en: 'A previous session left notifications silenced. They are back on now.',
     am: 'ቀደም ያለ ክፍለ ጊዜ ማሳወቂያዎችን ጸጥ አድርጎ ነበር። አሁን ተመልሰዋል።',
@@ -334,8 +470,8 @@ const strings = {
    */
   readerElsewhereTitle: { en: 'Read this passage', am: 'ይህን ክፍል አንብብ' },
   readerElsewhereBody: {
-    en: 'The Bible text is not included in this version of Temuagn yet. You can open the passage in YouVersion instead.',
-    am: 'የመጽሐፍ ቅዱስ ጽሑፍ ገና በዚህ የጠሟኝ ቅጂ ውስጥ አልተካተተም። ክፍሉን በ YouVersion መክፈት ትችላለህ።',
+    en: 'The Bible text is not included in this version of Elfegn yet. You can open the passage in YouVersion instead.',
+    am: 'የመጽሐፍ ቅዱስ ጽሑፍ ገና በዚህ የእልፍኝ ቅጂ ውስጥ አልተካተተም። ክፍሉን በ YouVersion መክፈት ትችላለህ።',
   },
   readerOpenElsewhere: { en: 'Open in YouVersion', am: 'በ YouVersion ክፈት' },
   readerOptions: { en: 'Reader options', am: 'የአንባቢ አማራጮች' },
@@ -402,10 +538,10 @@ const strings = {
   },
   notif_streak_lost: { en: 'Streak broken', am: 'ተከታታይ ተቋረጠ' },
   notif_streak_lost_help: { en: 'The morning after', am: 'በማግስቱ ጠዋት' },
-  notif_repair_available: { en: 'Repair available', am: 'ጥገና ይቻላል' },
+  notif_repair_available: { en: 'Shields can save your streak', am: 'ጋሻዎች ተከታታይህን ሊያድኑት ይችላሉ' },
   notif_repair_available_help: {
-    en: 'When a missed day can still be put right',
-    am: 'ያመለጠ ቀን አሁንም ሊስተካከል ሲችል',
+    en: 'When your streak is on hold and your shields can still save it',
+    am: 'ተከታታይህ ሲቆም እና ጋሻዎችህ አሁንም ሊያድኑት ሲችሉ',
   },
   notif_comeback_d3: { en: 'After three quiet days', am: 'ከሦስት ጸጥታ ቀናት በኋላ' },
   notif_comeback_d3_help: { en: 'A gentle nudge', am: 'ረጋ ያለ ማስታወሻ' },
@@ -421,6 +557,25 @@ const strings = {
   notif_broadcast_help: { en: 'Sent by your leaders', am: 'በመሪዎችህ የሚላክ' },
   settings: { en: 'Settings', am: 'ቅንብሮች' },
   signOut: { en: 'Sign out', am: 'ውጣ' },
+  signOutTitle: { en: 'Sign out?', am: 'ልትወጣ ነው?' },
+  signOutBody: {
+    en: 'Your reading, reflections and notes are saved to your account, so they’ll be here when you sign back in.',
+    am: 'ንባብህ፣ ሐሳቦችህና ማስታወሻዎችህ በመለያህ ውስጥ ተቀምጠዋል፣ ስለዚህ ተመልሰህ ስትገባ እዚሁ ይሆናሉ።',
+  },
+  signOutPendingOne: {
+    en: '1 thing on this phone hasn’t reached the server yet. If you sign out now, it will be lost. Connect first to keep it.',
+    am: 'በዚህ ስልክ ላይ ያለ 1 ነገር ገና ወደ አገልጋዩ አልደረሰም። አሁን ከወጣህ ይጠፋል። እንዲቀመጥ መጀመሪያ ተገናኝ።',
+  },
+  signOutPendingMany: {
+    en: '{count} things on this phone haven’t reached the server yet. If you sign out now, they will be lost. Connect first to keep them.',
+    am: 'በዚህ ስልክ ላይ ያሉ {count} ነገሮች ገና ወደ አገልጋዩ አልደረሱም። አሁን ከወጣህ ይጠፋሉ። እንዲቀመጡ መጀመሪያ ተገናኝ።',
+  },
+  signOutStay: { en: 'Stay signed in', am: 'እንደገባሁ ልቆይ' },
+  signOutAnyway: { en: 'Sign out anyway', am: 'ለማንኛውም ውጣ' },
+  deleteCouldNotReach: {
+    en: 'Couldn’t reach the server. Nothing was deleted — try again when you have a connection.',
+    am: 'አገልጋዩን ማግኘት አልተቻለም። ምንም አልጠፋም — ግንኙነት ሲኖርህ እንደገና ሞክር።',
+  },
   retry: { en: 'Try again', am: 'እንደገና ሞክር' },
   loading: { en: 'Loading', am: 'በመጫን ላይ' },
 
@@ -570,7 +725,7 @@ const strings = {
   },
   deleteConfirm: { en: 'Delete', am: 'አጥፋ' },
   cancel: { en: 'Cancel', am: 'ተወው' },
-  appVersion: { en: 'Temuagn 1.0', am: 'Temuagn 1.0' },
+  appVersion: { en: 'Elfegn 1.0', am: 'እልፍኝ 1.0' },
 
   summaryKicker: { en: 'SERIES SUMMARY', am: 'የተከታታይ ማጠቃለያ' },
   summaryLede: {
@@ -621,8 +776,7 @@ const strings = {
   streakRecent: { en: 'Recent days', am: 'የቅርብ ቀናት' },
   streakLast3: { en: '3 days', am: '3 ቀናት' },
   streakLast7: { en: '7 days', am: '7 ቀናት' },
-  streakFullMonth: { en: 'See the full month', am: 'ሙሉውን ወር ተመልከት' },
-  streakBackToRecent: { en: 'Back to recent days', am: 'ወደ ቅርብ ቀናት ተመለስ' },
+  streakLast30: { en: '30 days', am: '30 ቀናት' },
   dayStreak: { en: 'DAY STREAK', am: 'ተከታታይ ቀናት' },
   bestStreakLabel: { en: 'BEST STREAK', am: 'ምርጥ ተከታታይ' },
   devotionsLabel: { en: 'DEVOTIONS', am: 'ጥሞናዎች' },
@@ -760,27 +914,40 @@ export const PART_SHORT: Record<Language, Record<PartOfDay, string>> = {
   am: { morning: 'ጠዋት', afternoon: 'ከሰዓት', evening: 'ምሽት', night: 'ሌሊት' },
 }
 
-export type StreakState = 'strong' | 'low' | 'out'
+/** Where the member is with their streak, for the words. See `streakStage` in v3-logic. */
+export type StreakStage = 'none' | 'building' | 'streak' | 'held' | 'out'
 
 /**
- * The streak message and its sub-line, from `CFG_TXT`.
+ * The streak message and its sub-line, by stage, from `CFG_TXT`.
  *
  * The design hardcodes its sample numbers into the sentences ("23 days of abiding",
  * "You've missed 2 days"). These take them as variables, so the screen can say something
  * true about the member's own record rather than something true about the mock-up.
+ *
+ * Variables: {count} the streak, {run} straight days so far, {left} days to seven, {more} the same
+ * in English words, {number} the held streak, {missed} days missed, {missedText} the same in
+ * words, {remaining} and {total} restores.
  */
 export const STREAK_COPY: Record<
   Language,
-  Record<StreakState, { msg: string; sub: string }>
+  Record<StreakStage, { msg: string; sub: string }>
 > = {
   en: {
-    strong: {
-      msg: '{count} days of abiding. Keep the fire burning.',
-      sub: 'You have not missed a single day this month.',
+    none: {
+      msg: 'Read today to begin.',
+      sub: 'Seven days in a row lights your streak.',
     },
-    low: {
-      msg: 'Your flame is fading.',
-      sub: 'You have missed {missed} days. Return today and keep the fire alive.',
+    building: {
+      msg: '{run} of 7 days. Keep going.',
+      sub: 'Read {more} in a row to light your streak.',
+    },
+    streak: {
+      msg: '{count} days of abiding. Keep the fire burning.',
+      sub: 'Miss a day and a shield can cover it.',
+    },
+    held: {
+      msg: 'Your {number}-day streak is on hold.',
+      sub: 'You missed {missedText}. Use your shields before it slips away.',
     },
     out: {
       msg: 'The flame has gone out.',
@@ -788,13 +955,21 @@ export const STREAK_COPY: Record<
     },
   },
   am: {
-    strong: {
-      msg: '{count} ቀናት የመኖር ጉዞ። እሳቱ እንዲነድ ያድርጉ።',
-      sub: 'በዚህ ወር አንድም ቀን አላመለጡም።',
+    none: {
+      msg: 'ለመጀመር ዛሬ አንብብ።',
+      sub: 'ሰባት ቀን በተከታታይ ተከታታይህን ያበራል።',
     },
-    low: {
-      msg: 'ነበልባልዎ እየደበዘዘ ነው።',
-      sub: '{missed} ቀናት አምልጠዋል። ዛሬ ይመለሱ እና እሳቱን ሕያው ያድርጉት።',
+    building: {
+      msg: '{run} ከ7 ቀናት። ቀጥል።',
+      sub: 'ተከታታይህን ለማብራት {left} ተጨማሪ ቀናት በተከታታይ አንብብ።',
+    },
+    streak: {
+      msg: '{count} ቀናት የመኖር ጉዞ። እሳቱ እንዲነድ ያድርጉ።',
+      sub: 'አንድ ቀን ቢያመልጥህ ጋሻ ሊሸፍነው ይችላል።',
+    },
+    held: {
+      msg: 'የ{number} ቀን ተከታታይህ ቆሟል።',
+      sub: '{missed} ቀን አምልጠዋል። ሳይጠፋ ጋሻዎችህን ተጠቀም።',
     },
     out: {
       msg: 'ነበልባሉ ጠፍቷል።',

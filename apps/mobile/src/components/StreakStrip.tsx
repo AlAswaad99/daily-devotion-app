@@ -6,12 +6,13 @@ import { fonts, theme, themedStyles, tint } from '../lib/theme'
 import { CellFace, WEEKDAY_HEADS, numberColour, type CalendarCell } from './StreakCalendar'
 
 /**
- * The last few days at a glance: seven by default, three if that is all someone wants to look at.
+ * The last few days at a glance: seven by default, three if that is all someone wants to look at,
+ * thirty for the month behind them.
  *
- * The month grid is a lot to read for a question that is usually "did I keep it this week?", so the
- * streak screen leads with this and keeps the month one tap away. Each day is drawn exactly as the
- * month draws it — the same faces, the same number colours — so there is one vocabulary for a day
- * that was read, repaired, backfilled or missed.
+ * The question is usually "did I keep it this week?", so the streak screen leads with a short row,
+ * and the thirty-day grid is one tap away on the same switch. Every day is drawn the same way — a
+ * face on a disc, a smile for a day kept and a frown for one missed, large enough to tell apart at
+ * a glance — so there is one vocabulary for a day that was read, restored, read late or missed.
  */
 export function StreakStrip({
   cells,
@@ -30,6 +31,10 @@ export function StreakStrip({
 }) {
   const f = fonts(language)
   const days = lastDays(today, length)
+  /* Thirty days is a grid of six across, five down; three and seven are one row. */
+  const month = length === 30
+  const rows = month ? Array.from({ length: 5 }, (_, i) => days.slice(i * 6, i * 6 + 6)) : [days]
+  const face = length === 3 ? 34 : length === 7 ? 26 : 22
 
   return (
     <View>
@@ -47,7 +52,7 @@ export function StreakStrip({
                 onPress={() => onLength(n)}
               >
                 <Text style={[styles.toggleText, { fontFamily: f.label }, on && styles.toggleTextOn]}>
-                  {translate(n === 3 ? 'streakLast3' : 'streakLast7', language)}
+                  {translate(n === 3 ? 'streakLast3' : n === 7 ? 'streakLast7' : 'streakLast30', language)}
                 </Text>
               </Pressable>
             )
@@ -55,31 +60,42 @@ export function StreakStrip({
         </View>
       </View>
 
-      <View style={styles.row}>
-        {days.map((iso) => {
-          const entry = cells.get(iso)
-          const state = entry?.state
-          const isToday = iso === today
-          const open = entry !== undefined && state !== 'future' && state !== 'preJoin'
-          return (
-            <Pressable
-              key={iso}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !open }}
-              disabled={!open}
-              onPress={() => entry && onOpenDay(entry.id)}
-              style={[styles.cell, isToday && styles.cellToday]}
-            >
-              <Text style={[styles.weekday, { fontFamily: f.labelStrong }]}>
-                {WEEKDAY_HEADS[language][weekdayOf(iso)]}
-              </Text>
-              <Text style={[styles.day, { fontFamily: f.labelStrong, color: numberColour(state, isToday) }]}>
-                {toEthiopic(iso).day}
-              </Text>
-              <CellFace state={state} />
-            </Pressable>
-          )
-        })}
+      <View style={styles.rows}>
+        {rows.map((row, r) => (
+          <View key={r} style={styles.row}>
+            {row.map((iso) => {
+              const entry = cells.get(iso)
+              const state = entry?.state
+              const isToday = iso === today
+              const open = entry !== undefined && state !== 'future' && state !== 'preJoin'
+              return (
+                <Pressable
+                  key={iso}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !open }}
+                  disabled={!open}
+                  onPress={() => entry && onOpenDay(entry.id)}
+                  style={[styles.cell, month && styles.cellMonth, isToday && styles.cellToday]}
+                >
+                  {!month && (
+                    <Text style={[styles.weekday, { fontFamily: f.labelStrong }]}>
+                      {WEEKDAY_HEADS[language][weekdayOf(iso)]}
+                    </Text>
+                  )}
+                  <Text
+                    style={[
+                      { fontFamily: f.labelStrong, fontSize: length === 3 ? 16 : month ? 12 : 13.5 },
+                      { color: numberColour(state, isToday) },
+                    ]}
+                  >
+                    {toEthiopic(iso).day}
+                  </Text>
+                  <CellFace state={state} size={face} />
+                </Pressable>
+              )
+            })}
+          </View>
+        ))}
       </View>
     </View>
   )
@@ -109,6 +125,7 @@ const styles = themedStyles(() => StyleSheet.create({
   toggleText: { fontSize: 11.5, color: theme.color.onInkSecondary },
   toggleTextOn: { color: theme.color.inkDeep },
 
+  rows: { gap: 6 },
   row: { flexDirection: 'row', gap: 6 },
   cell: {
     flex: 1,
@@ -116,14 +133,14 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 10,
     borderRadius: 12,
-    gap: 3,
+    gap: 4,
     backgroundColor: 'rgba(255,255,255,.04)',
   },
+  cellMonth: { paddingVertical: 7, gap: 2 },
   cellToday: {
     backgroundColor: tint('rgba(169,200,106,.16)'),
     borderWidth: 1.5,
     borderColor: theme.color.accentBright,
   },
   weekday: { fontSize: 9, letterSpacing: 1, color: theme.color.onInkDim },
-  day: { fontSize: 13 },
 }))

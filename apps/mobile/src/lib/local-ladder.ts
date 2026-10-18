@@ -67,6 +67,8 @@ export interface LadderDay {
   date: IsoDate
   bookId: string
   dayNumber: number
+  /** The round the day is in: the streak's restores are per round. */
+  roundId?: string | null
 }
 
 export interface LadderCompletion {
@@ -98,7 +100,6 @@ export interface LadderInput {
   now: Date
   days: LadderDay[]
   completions: LadderCompletion[]
-  repairCredits: number
   /** A member's own switches. Absent means on. */
   memberEnabled: Partial<Record<LadderKind, boolean>>
   templates: Partial<Record<LadderKind, LadderTemplate>>
@@ -172,7 +173,7 @@ export function planLadder(input: LadderInput): PlannedNotification[] {
   const today = eatDate(now)
   const horizon = input.horizonDays ?? HORIZON_DAYS
 
-  const scheduled = days.map((d) => ({ id: d.id, date: d.date }))
+  const scheduled = days.map((d) => ({ id: d.id, date: d.date, roundId: d.roundId ?? null }))
   const completedIds = new Set(completions.map((c) => c.devotionDayId))
   const countedIds = new Set(
     completions.filter((c) => c.method !== 'backfill').map((c) => c.devotionDayId),
@@ -201,7 +202,9 @@ export function planLadder(input: LadderInput): PlannedNotification[] {
     // What the streak would be on that date if nothing more is read: this is the same
     // `computeStreak` the app and the server use, asked a hypothetical question.
     const summary = computeStreak({ scheduled, completions: completionInputs, joinedOn, today: date })
-    const streak = summary.current
+    // The streak is the run once it has reached seven; before that it is progress, and the
+    // words still want a number.
+    const streak = summary.current > 0 ? summary.current : summary.run
 
     const candidates: { kind: LadderKind; minute: number }[] = []
     const want = (kind: LadderKind, minute: number) => candidates.push({ kind, minute })
@@ -209,31 +212,27 @@ export function planLadder(input: LadderInput): PlannedNotification[] {
     // Something to read, not read yet: at the time the member chose.
     if (today_ && !done) want('daily_reminder', input.reminderMinute)
 
-    // A streak worth protecting, still open at nine in the evening.
-    if (today_ && !done && streak >= 3) want('streak_at_risk', 21 * 60)
+    // A streak (or three days of building one) worth protecting, still open at nine in the evening.
+    if (today_ && !done && (summary.current > 0 || summary.run >= 3)) want('streak_at_risk', 21 * 60)
 
-    // The morning after: yesterday was scheduled, was missed, and a streak ended there.
+    // The morning after a streak lapses: yesterday was missed and, as of yesterday morning, the
+    // streak was running or could still be restored, but today it can be neither. A streak that a
+    // restore can still hold is not lost — it is on hold — and this fires once, not every day.
     const yesterday = byDate.get(addDays(date, -1))
-    if (
-      yesterday &&
-      yesterday.date >= joinedOn &&
-      !countedIds.has(yesterday.id) &&
-      summary.lastCountedDate === addDays(date, -2)
-    ) {
-      want('streak_lost', input.reminderMinute)
+    if (yesterday && yesterday.date >= joinedOn && !countedIds.has(yesterday.id)) {
+      const alive = computeStreak({
+        scheduled,
+        completions: completionInputs,
+        joinedOn,
+        today: addDays(date, -1),
+      })
+      if ((alive.current > 0 || alive.held) && summary.current === 0 && !summary.held) {
+        want('streak_lost', input.reminderMinute)
+      }
     }
 
-    // A missed day that can still be put right: `double_up` once today is read, or a
-    // monthly credit within a week.
-    const repairable = days.some(
-      (d) =>
-        d.date >= joinedOn &&
-        d.date < date &&
-        !countedIds.has(d.id) &&
-        ((done && diffDays(date, d.date) >= 1 && diffDays(date, d.date) <= 2) ||
-          (input.repairCredits >= 1 && diffDays(date, d.date) >= 1 && diffDays(date, d.date) <= 7)),
-    )
-    if (repairable) want('repair_available', 19 * 60)
+    // A streak on hold that a restore can still save.
+    if (summary.held) want('repair_available', 19 * 60)
 
     // Quiet for exactly three, seven or fourteen days.
     const inactive = diffDays(date, lastRead ?? joinedOn)

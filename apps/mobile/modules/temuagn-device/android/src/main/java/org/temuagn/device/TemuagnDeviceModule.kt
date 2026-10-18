@@ -49,7 +49,7 @@ class TemuagnDeviceModule : Module() {
           todayLabel = string(data, "todayLabel", "TODAY"),
           doneLabel = string(data, "doneLabel", "Done"),
           readLabel = string(data, "readLabel", "Tap to read"),
-          staleLabel = string(data, "staleLabel", "Open Temuagn for today"),
+          staleLabel = string(data, "staleLabel", "Open Elfegn for today"),
         ),
       )
       TodayWidgetProvider.updateAll(context)

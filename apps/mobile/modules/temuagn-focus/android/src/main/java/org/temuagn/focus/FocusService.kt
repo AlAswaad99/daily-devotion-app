@@ -38,14 +38,33 @@ class FocusService : Service() {
     const val ACTION_START = "org.temuagn.focus.START"
     const val ACTION_STOP = "org.temuagn.focus.STOP"
     const val EXTRA_DEADLINE = "deadline"
+    const val EXTRA_TITLE = "title"
+    const val EXTRA_SILENCED = "silenced"
+    const val EXTRA_PLAIN = "plain"
 
     private const val CHANNEL = "temuagn.focus"
     private const val NOTIFICATION_ID = 8801
 
-    fun start(context: Context, deadline: Long) {
+    /**
+     * True from the moment a session starts until it ends, in this process.
+     *
+     * Process memory on purpose: if the process has died the service has died with it, and this
+     * reads false, which is exactly when a launch should put Do Not Disturb back. If only the
+     * activity was recreated the process is still here and the session is still real, so a
+     * repair must leave it alone.
+     */
+    @Volatile
+    var running = false
+      private set
+
+    /** The words on the ongoing notification come from JavaScript, in the member's language. */
+    fun start(context: Context, deadline: Long, title: String, silenced: String, plain: String) {
       val intent = Intent(context, FocusService::class.java)
         .setAction(ACTION_START)
         .putExtra(EXTRA_DEADLINE, deadline)
+        .putExtra(EXTRA_TITLE, title)
+        .putExtra(EXTRA_SILENCED, silenced)
+        .putExtra(EXTRA_PLAIN, plain)
       context.startForegroundService(intent)
     }
 
@@ -56,6 +75,9 @@ class FocusService : Service() {
 
   private val handler = Handler(Looper.getMainLooper())
   private var ending: Runnable? = null
+  private var title = "Praying"
+  private var silencedText = "Notifications are silenced"
+  private var plainText = "Prayer in progress"
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +95,11 @@ class FocusService : Service() {
           return START_NOT_STICKY
         }
 
+        intent.getStringExtra(EXTRA_TITLE)?.let { title = it }
+        intent.getStringExtra(EXTRA_SILENCED)?.let { silencedText = it }
+        intent.getStringExtra(EXTRA_PLAIN)?.let { plainText = it }
+
+        running = true
         startForeground(deadline)
         FocusState.silence(this, deadline)
         scheduleAlarm(deadline)
@@ -107,6 +134,7 @@ class FocusService : Service() {
   }
 
   override fun onDestroy() {
+    running = false
     FocusState.restore(this, "service destroyed")
     cancelAlarm()
     ending?.let { handler.removeCallbacks(it) }
@@ -114,6 +142,7 @@ class FocusService : Service() {
   }
 
   private fun finish(by: String = "session ended") {
+    running = false
     FocusState.restore(this, by)
     cancelAlarm()
     ending?.let { handler.removeCallbacks(it) }
@@ -128,12 +157,26 @@ class FocusService : Service() {
    * common on the aggressively power-managing Android skins many members carry —
    * still has its notifications given back without waiting for the app to be opened.
    * Set a little after the deadline so it only acts when the ordinary path has not.
+   *
+   * Exact when the system allows it, and allowed to fire in Doze either way: a plain `set` can be
+   * deferred by many minutes on a phone that is idle in a pocket, which is exactly where a
+   * session that has lost its service would be.
    */
   private fun scheduleAlarm(deadline: Long) {
     val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val at = SystemClock.elapsedRealtime() + (deadline - System.currentTimeMillis()) + 15_000
+    val restore = restorePendingIntent()
 
-    manager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, restorePendingIntent())
+    val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+    try {
+      if (exact) {
+        manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, restore)
+      } else {
+        manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, restore)
+      }
+    } catch (error: SecurityException) {
+      manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, restore)
+    }
   }
 
   private fun cancelAlarm() {
@@ -174,18 +217,18 @@ class FocusService : Service() {
       )
     }
 
-    val minutes = ((deadline - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
     val notification: Notification = Notification.Builder(this, CHANNEL)
-      .setContentTitle("Praying")
-      .setContentText(
-        if (FocusState.canSilence(this)) "Notifications are silenced · $minutes min"
-        else "$minutes min",
-      )
+      .setContentTitle(title)
+      .setContentText(if (FocusState.canSilence(this)) silencedText else plainText)
       .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
       .setOngoing(true)
       .setUsesChronometer(true)
       .setWhen(deadline)
-      .also { builder -> open?.let { builder.setContentIntent(it) } }
+      .also { builder ->
+        // Counting down to the deadline, not up from it: without this the time reads negative.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
+        open?.let { builder.setContentIntent(it) }
+      }
       .build()
 
     if (FocusState.needsServiceType) {

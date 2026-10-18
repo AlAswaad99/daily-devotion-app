@@ -52,6 +52,20 @@ export function isServerRefusal(error: ClientError | null | undefined): boolean 
 }
 
 /**
+ * Whether a failed send should count as an attempt against the queued items.
+ *
+ * Only an answer from the server can be the items' fault. A request that never arrived — no
+ * connection, a timeout, a gateway error with no PostgREST body — says nothing about the rows, and
+ * counting it would retire a queued completion after eight bad minutes on a weak signal. An
+ * expired session (PGRST3xx) and a server that has not had a migration yet (PGRST202) are not the
+ * rows' fault either.
+ */
+export function countsAgainstItem(error: ClientError | null | undefined): boolean {
+  const code = error?.code
+  return typeof code === 'string' && code !== '' && !/^PGRST(3|202)/.test(code)
+}
+
+/**
  * An abort signal that fires after `ms`, for a request that must not hang a screen on a bad
  * connection. Call `clear` when the request settles.
  */

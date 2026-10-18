@@ -41,9 +41,18 @@ class TemuagnFocusModule : Module() {
 
     Function("isSilencing") { FocusState.isHeld(context) }
 
-    /** Hand the session to the service, with the moment it must end. */
-    Function("begin") { durationMs: Double ->
-      FocusService.start(context, System.currentTimeMillis() + durationMs.toLong())
+    /**
+     * Hand the session to the service, with the moment it must end and the words for its
+     * ongoing notification (in the member's language, which only JavaScript knows).
+     */
+    Function("begin") { durationMs: Double, title: String, silenced: String, plain: String ->
+      FocusService.start(
+        context,
+        System.currentTimeMillis() + durationMs.toLong(),
+        title,
+        silenced,
+        plain,
+      )
     }
 
     Function("end") { FocusService.stop(context) }
@@ -61,10 +70,14 @@ class TemuagnFocusModule : Module() {
      * for a deadline that no longer has a service behind it would leave the phone
      * silent for exactly as long as the member had asked to pray.
      *
-     * The caller must not invoke this while a session is genuinely running; that is
-     * enforced on the JavaScript side, which is the only place that knows.
+     * Never touches a session that is genuinely running. The service flags itself while it
+     * holds one, in this process's memory, so an activity that was merely recreated — and has
+     * forgotten in JavaScript that a session was going — cannot un-silence the phone beneath
+     * it, while a process that died with the service reads as not running and is repaired.
      */
-    Function("repair") { FocusState.restore(context, "app launch") }
+    Function("repair") {
+      if (FocusService.running) false else FocusState.restore(context, "app launch")
+    }
 
     /**
      * Screen pinning: offered, never forced.

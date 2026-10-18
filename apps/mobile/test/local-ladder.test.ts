@@ -35,7 +35,6 @@ const plan = (over: Partial<LadderInput> = {}): PlannedNotification[] =>
     now: NOW,
     days: month(-30, 30),
     completions: [],
-    repairCredits: 0,
     memberEnabled: {},
     templates: DEFAULT_TEMPLATES,
     ...over,
@@ -112,39 +111,54 @@ describe('streak_at_risk', () => {
 })
 
 describe('streak_lost', () => {
-  it('fires the morning after the first miss', () => {
-    // Last counted yesterday; today goes unread; tomorrow morning the streak is lost.
-    const p = plan({ completions: read(-4, -3, -2, -1), reminderMinute: 6 * 60 })
-    const lost = p.find((x) => x.kind === 'streak_lost')
-    expect(lost?.date).toBe(addDays(TODAY, 1))
-    // One loss, not one per day of silence.
-    expect(p.filter((x) => x.kind === 'streak_lost')).toHaveLength(1)
+  // A twenty-day round has three restores, so a streak lapses on the fourth missed day.
+  const small = month(-12, 7)
+  const streak = read(-12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1)
+
+  it('fires once, the morning the restores can no longer hold the streak', () => {
+    const p = plan({ days: small, completions: streak, reminderMinute: 6 * 60 })
+    const lost = p.filter((x) => x.kind === 'streak_lost')
+    // Today unread is the first missed day by tomorrow; three restores cover three, the fourth lapses.
+    expect(lost.map((x) => x.date)).toEqual([addDays(TODAY, 4)])
+  })
+
+  it('is not the first thing said about a miss — the streak is on hold, not lost', () => {
+    const p = plan({ days: small, completions: streak, reminderMinute: 6 * 60 })
+    expect(kindsOn(p, addDays(TODAY, 1))).not.toContain('streak_lost')
   })
 
   it('is not planned for someone who has no streak to lose', () => {
     expect(plan().some((x) => x.kind === 'streak_lost')).toBe(false)
+    // Days still being built toward seven are not a streak.
+    expect(plan({ completions: read(-4, -3, -2, -1) }).some((x) => x.kind === 'streak_lost')).toBe(false)
   })
 })
 
 describe('repair_available', () => {
-  it('fires at seven in the evening when a credit can still mend a recent miss', () => {
-    // Read up to the day before yesterday; yesterday was missed; one credit in hand.
-    const p = plan({ completions: read(-4, -3, -2), repairCredits: 1 })
-    const repair = p.find((x) => x.kind === 'repair_available' && x.date === TODAY)
-    expect(repair?.fireAt.toISOString()).toBe('2026-03-10T16:00:00.000Z')
+  it('fires at seven in the evening when a held streak can still be restored', () => {
+    // A streak of seven, yesterday missed, today not read yet: held, with restores to spend.
+    const p = plan({ completions: read(-8, -7, -6, -5, -4, -3, -2) })
+    const restore = p.find((x) => x.kind === 'repair_available' && x.date === TODAY)
+    expect(restore?.fireAt.toISOString()).toBe('2026-03-10T16:00:00.000Z')
+    expect(restore?.title).toBe('Your streak is on hold')
   })
 
-  it('needs a credit unless today is already read', () => {
-    expect(plan({ completions: read(-4, -3, -2), repairCredits: 0 }).some((x) => x.kind === 'repair_available'))
-      .toBe(false)
-    // Today read makes yesterday repairable by double-up, with no credit at all.
-    expect(kindsOn(plan({ completions: read(-4, -3, -2, 0) }), TODAY)).toContain('repair_available')
+  it('needs a streak worth holding', () => {
+    // Four days and a miss is progress lost, not a streak on hold.
+    expect(plan({ completions: read(-4, -3, -2) }).some((x) => x.kind === 'repair_available')).toBe(false)
   })
 
-  it('is not offered when the only misses are more than a week old', () => {
-    // Nothing has been scheduled for ten days, so the latest miss is out of every window.
-    const p = plan({ days: month(-30, -10), completions: read(-30, -29), repairCredits: 1 })
+  it('stops being offered once the restores cannot cover the gap', () => {
+    // Seven days, then five missed in a twenty-day round with three restores.
+    const p = plan({ days: month(-12, 7), completions: read(-12, -11, -10, -9, -8, -7, -6) })
     expect(p.some((x) => x.kind === 'repair_available')).toBe(false)
+  })
+
+  it('is offered again the next evening while the gap is still within reach', () => {
+    const p = plan({ days: month(-12, 7), completions: read(-12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1) })
+    expect(p.filter((x) => x.kind === 'repair_available').map((x) => x.date)).toEqual([
+      addDays(TODAY, 1), addDays(TODAY, 2), addDays(TODAY, 3),
+    ])
   })
 })
 
@@ -201,8 +215,11 @@ describe('celebrations', () => {
 
 describe('the cap', () => {
   it('keeps the two most important rungs of a crowded day', () => {
-    // Today: a streak of three at risk, an earlier miss a credit could mend, and a reminder.
-    const p = plan({ completions: read(-8, -7, -6, -3, -2, -1), repairCredits: 1, reminderMinute: 9 * 60 })
+    // Today: a streak of seven held after one miss, four days since at risk, and a reminder.
+    const p = plan({
+      completions: read(-12, -11, -10, -9, -8, -7, -6, -4, -3, -2, -1),
+      reminderMinute: 9 * 60,
+    })
     const today = kindsOn(p, TODAY)
     expect(today).toHaveLength(DAILY_CAP)
     expect(today).toEqual(expect.arrayContaining(['streak_at_risk', 'repair_available']))
@@ -267,8 +284,8 @@ describe('every kind is reachable', () => {
     const add = (p: PlannedNotification[]) => p.forEach((x) => seen.add(x.kind))
     add(plan({ reminderMinute: 9 * 60 }))
     add(plan({ completions: read(-5, -4, -3, -2, -1) }))
-    add(plan({ completions: read(-4, -3, -2, -1) }))
-    add(plan({ completions: read(-4, -3, -2), repairCredits: 1 }))
+    add(plan({ days: month(-12, 7), completions: read(-12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1) }))
+    add(plan({ completions: read(-8, -7, -6, -5, -4, -3, -2) }))
     add(plan({ completions: read(-3) }))
     add(plan({ completions: read(-6, -5, -4, -3, -2, -1, 0) }))
     expect([...seen].sort()).toEqual(

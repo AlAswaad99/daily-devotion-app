@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -15,6 +15,7 @@ import { LanguageCards } from '../src/components/LanguageCards'
 import { SettingsToggle } from '../src/components/SettingsToggle'
 import { Kicker, PaperCard, ScreenHeader, Title, UiText } from '../src/components/ui'
 import { useProfile, type ProfileEdit } from '../src/lib/profile'
+import { pendingCount } from '../src/sync/outbox'
 import { useSession } from '../src/lib/session'
 import { getPreferences, setAllPreferences } from '../src/lib/notifications'
 import { supabase } from '../src/lib/supabase'
@@ -25,8 +26,17 @@ import { LANGUAGE_KEY } from '../src/lib/language'
 import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useScheme } from '../src/lib/theme-provider'
 import { PalettePicker, SchemePicker } from '../src/components/ThemeControls'
+import { SyncNotice } from '../src/components/SyncNotice'
+import { ReminderAccessNotice } from '../src/components/ReminderAccessNotice'
 import { ElfieTour } from '../src/components/ElfieTour'
 import { AlarmSettings } from '../src/components/AlarmSettings'
+
+/*
+ * The hidden way into the developer tools: present only in a build made with them (src/dev/flag.ts).
+ * The test is written out here, not imported, so Metro can drop the require from any other build.
+ */
+const VersionTap: typeof import('../src/dev/VersionTap').VersionTap | null =
+  process.env.EXPO_PUBLIC_DEV_TOOLS === '1' ? require('../src/dev/VersionTap').VersionTap : null
 
 /**
  * Everything a member can change about their own account.
@@ -42,7 +52,7 @@ import { AlarmSettings } from '../src/components/AlarmSettings'
  */
 export default function Settings() {
   useScheme()
-  const { profile, language, updateProfile } = useProfile()
+  const { profile, language, updateProfile, sync } = useProfile()
   const { signOut } = useSession()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -113,6 +123,38 @@ export default function Settings() {
     patch({ ui_language: next })
   }
 
+  /*
+   * Signing out clears everything on the phone, including whatever has not reached the server.
+   * So the sync is tried first, and what is still owed afterwards is said plainly before anything
+   * is lost. Nobody is stopped: leaving anyway is one tap, but it is never a surprise.
+   */
+  const confirmSignOut = () => {
+    void (async () => {
+      setBusy(true)
+      try {
+        await sync({ force: true })
+      } catch {
+        // Offline or refused: what is still owed is counted next.
+      }
+      const owed = await pendingCount().catch(() => 0)
+      setBusy(false)
+
+      const leave = () => void signOut().then(() => router.replace('/welcome'))
+      if (owed === 0) {
+        alert(t('signOutTitle'), t('signOutBody'), [
+          { text: t('cancel'), style: 'cancel' },
+          { text: t('signOut'), onPress: leave },
+        ])
+      } else {
+        const body = translate(owed === 1 ? 'signOutPendingOne' : 'signOutPendingMany', language, { count: owed })
+        alert(t('signOutTitle'), body, [
+          { text: t('signOutStay'), style: 'cancel' },
+          { text: t('signOutAnyway'), style: 'destructive', onPress: leave },
+        ])
+      }
+    })()
+  }
+
   const confirmDelete = () => {
     alert(t('deleteConfirmTitle'), t('deleteConfirmBody'), [
       { text: t('cancel'), style: 'cancel' },
@@ -122,10 +164,15 @@ export default function Settings() {
         onPress: () => {
           void (async () => {
             setBusy(true)
-            const { error } = await supabase.rpc('delete_my_data')
+            const { error } = await supabase
+              .rpc('delete_my_data')
+              .then((r) => r, (cause: unknown) => ({ error: { message: String(cause) } }))
             log.info('settings', 'delete_my_data', { error: error?.message ?? null })
             setBusy(false)
-            if (error) return
+            if (error) {
+              alert(t('deleteMyData'), t('deleteCouldNotReach'))
+              return
+            }
             /*
              * Sign out rather than refresh. The profile is gone, so staying signed in
              * would drop them into onboarding as themselves — which is not what "delete
@@ -172,6 +219,8 @@ export default function Settings() {
         <Title language={language} size={36} accessibilityRole="header" style={styles.title}>
           {t('settings')}
         </Title>
+
+        <SyncNotice tone="paper" style={styles.syncNotice} />
 
         <View style={styles.sections}>
           <Section label={t('sectionProfile')} language={language}>
@@ -228,6 +277,9 @@ export default function Settings() {
               </View>
             </PaperCard>
 
+            {/* The switch is a wish; this says when the phone will not grant it. */}
+            <ReminderAccessNotice enabled={remindersOn} variant="card" />
+
             {remindersOn && (
               <DevotionTime
                 start={start}
@@ -242,6 +294,26 @@ export default function Settings() {
             {/* The same reminder, as an alarm: only on Android builds that can ring one. */}
             {remindersOn && (
               <AlarmSettings language={language} name={name} startMinute={start} />
+            )}
+
+            {/*
+              * Some Android phones stop apps in the background to save battery, and a reminder
+              * stopped with them never arrives. The app cannot ask for an exemption from here, so
+              * this goes to the app's own settings, where Battery can be set to Unrestricted.
+              */}
+            {remindersOn && Platform.OS === 'android' && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.batteryHint}
+                onPress={() => void Linking.openSettings()}
+              >
+                <UiText language={language} size={14} colour={theme.color.ink} strong>
+                  {t('batteryHintTitle')}
+                </UiText>
+                <UiText language={language} size={12} colour={theme.color.inkMuted} style={styles.rowSub}>
+                  {t('batteryHintBody')}
+                </UiText>
+              </Pressable>
             )}
           </View>
 
@@ -306,7 +378,8 @@ export default function Settings() {
             <Pressable
               accessibilityRole="button"
               style={styles.row}
-              onPress={() => void signOut().then(() => router.replace('/welcome'))}
+              disabled={busy}
+              onPress={confirmSignOut}
             >
               <UiText language={language} size={15} colour={theme.color.ink} strong>
                 {t('signOut')}
@@ -347,9 +420,13 @@ export default function Settings() {
                 {t('restartOnboarding')}
               </UiText>
             </Pressable>
-            <UiText language={language} size={11} colour={theme.color.footnote}>
-              {t('appName')} {version}
-            </UiText>
+            {VersionTap ? (
+              <VersionTap label={`${t('appName')} ${version}`} language={language} />
+            ) : (
+              <UiText language={language} size={11} colour={theme.color.footnote}>
+                {t('appName')} {version}
+              </UiText>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -387,6 +464,8 @@ const styles = themedStyles(() => StyleSheet.create({
   body: { paddingBottom: 40 },
   header: { paddingHorizontal: 20 },
   title: { paddingHorizontal: 26, paddingTop: 14 },
+  batteryHint: { marginTop: 12, paddingVertical: 4, paddingHorizontal: 4 },
+  syncNotice: { paddingHorizontal: 26, paddingTop: 10, alignItems: 'flex-start' },
 
   sections: { paddingHorizontal: 20, paddingTop: 22, gap: 22 },
   section: { gap: 8 },

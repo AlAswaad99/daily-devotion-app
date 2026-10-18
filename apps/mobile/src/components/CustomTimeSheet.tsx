@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
 import { PrimaryButton } from './PrimaryButton'
+import { useKeyboardHeight } from '../lib/keyboard'
 import { MAX_PRESET, MIN_PRESET } from '../lib/focus-presets'
 import { translate } from '../lib/i18n'
 import { fonts, theme, themedStyles, tint } from '../lib/theme'
@@ -31,6 +32,8 @@ export function CustomTimeSheet({
 }) {
   const [value, setValue] = useState(initial)
   const insets = useSafeAreaInsets()
+  /* A sheet in its own window is not shrunk with the app: it lifts itself above the keyboard. */
+  const keyboard = useKeyboardHeight()
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0]) => translate(key, language)
 
@@ -51,7 +54,7 @@ export function CustomTimeSheet({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('cancel')}>
+      <Pressable style={[styles.scrim, { paddingBottom: keyboard }]} onPress={onClose} accessibilityLabel={t('cancel')}>
         <Pressable
           style={[styles.sheet, { paddingBottom: 34 + insets.bottom }]}
           onPress={() => {}}

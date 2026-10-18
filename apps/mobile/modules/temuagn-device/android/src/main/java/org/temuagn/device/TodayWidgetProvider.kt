@@ -44,7 +44,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
       if (data == null) {
         // Never opened since it was added: the app has told us nothing yet.
         views.setTextViewText(R.id.temuagn_widget_streak, "–")
-        views.setTextViewText(R.id.temuagn_widget_title, "Temuagn")
+        views.setTextViewText(R.id.temuagn_widget_title, "Elfegn")
         views.setViewVisibility(R.id.temuagn_widget_passage, View.GONE)
         views.setViewVisibility(R.id.temuagn_widget_status, View.GONE)
         views.setOnClickPendingIntent(R.id.temuagn_widget_root, openApp(context, null))

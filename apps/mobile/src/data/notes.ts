@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto'
 import type { ScriptureRef } from '@abide/domain'
 import { getDatabase } from '../db/database'
-import { enqueue } from '../sync/outbox'
+import { discardQueued, enqueue } from '../sync/outbox'
 import { flushSoon } from '../sync/sync'
 import { notesChanged } from '../lib/notes-events'
 import {
@@ -177,6 +177,8 @@ export async function deleteNote(id: string): Promise<Note | null> {
 /** Puts a deleted note back, as a new edit, so it also comes back on the other phones. */
 export async function restoreNote(note: Note): Promise<void> {
   const back: Note = { ...note, updated_at: after(note.updated_at) }
+  // A removal still waiting to be sent is simply cancelled; one already sent is outdated by this.
+  await discardQueued('note', 'delete', note.id)
   const db = await getDatabase()
   await db.runAsync(
     `insert or replace into notes (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

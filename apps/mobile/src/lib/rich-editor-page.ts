@@ -6,7 +6,7 @@
  * It is a `contenteditable` surface with a small command set — bold, italic, underline, bulleted
  * and numbered lists, one heading level and a quote — and it talks to React Native in JSON:
  *
- *   page → app   ready · change {html} · state {…} · height {v} · focus · blur
+ *   page → app   ready · change {html} · state {…} · height {v} · caret {top,bottom} · focus · blur
  *   app → page   set {html} · run {name} · focus · theme {vars} · placeholder {text}
  *
  * What it stores is a closed set of tags (see `lib/rich-text.ts`). Anything else — a pasted
@@ -165,6 +165,21 @@ const SCRIPT = String.raw`
     });
   }
 
+  /* Where the caret is, so the screen can scroll to it: the view is a web view the system cannot see into. */
+  function sendCaret() {
+    if (document.activeElement !== ed) return;
+    var sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    var r = sel.getRangeAt(0).cloneRange();
+    r.collapse(false);
+    var rect = r.getClientRects()[0];
+    if (!rect || (rect.top === 0 && rect.bottom === 0)) {
+      var n = r.startContainer;
+      rect = (n.nodeType === 1 ? n : n.parentNode).getBoundingClientRect();
+    }
+    send({ t: 'caret', top: Math.floor(rect.top), bottom: Math.ceil(rect.bottom) });
+  }
+
   function emit(now) {
     if (timer) clearTimeout(timer);
     var go = function () {
@@ -190,43 +205,86 @@ const SCRIPT = String.raw`
   }
 
   /*
-   * Block commands rebuild the line, and the browser then puts the caret at its start. The text
-   * itself is unchanged by them, so the caret is kept as a position in the text and put back.
+   * Block commands rebuild the line, and the browser then puts the caret at its start — or, on an
+   * empty line, at the end of the line before it. The caret is kept by planting a marker character
+   * at each end of the selection, running the command (which carries the characters along inside
+   * whatever it builds), and selecting between them afterwards. A position counted in characters
+   * cannot do this: an empty line has none, so its position is also the end of the line above. The
+   * markers are private-use characters, which a command treats as text and so never drops, and
+   * which also keep an empty line from being empty while the command runs.
    */
-  function textOffset(node, off) {
-    var r = document.createRange();
-    r.selectNodeContents(ed);
-    r.setEnd(node, off);
-    return r.toString().length;
-  }
+  var MARK_FROM = '\uE000';
+  var MARK_TO = '\uE001';
 
-  function locate(n) {
+  function findMark(ch) {
     var walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
-    var left = n;
     var node;
     while ((node = walker.nextNode())) {
-      var len = node.nodeValue.length;
-      if (left <= len) return [node, left];
-      left -= len;
+      var i = node.nodeValue.indexOf(ch);
+      if (i >= 0) return [node, i];
     }
-    return [ed, ed.childNodes.length];
+    return null;
   }
 
   function keepingCaret(change) {
     var sel = window.getSelection();
-    var from = null, to = null;
+    var planted = false;
     if (sel.rangeCount && ed.contains(sel.anchorNode) && ed.contains(sel.focusNode)) {
-      from = textOffset(sel.anchorNode, sel.anchorOffset);
-      to = textOffset(sel.focusNode, sel.focusOffset);
+      var range = sel.getRangeAt(0);
+      var tail = range.cloneRange();
+      tail.collapse(false);
+      var to = document.createTextNode(MARK_TO);
+      tail.insertNode(to);
+      var head = range.cloneRange();
+      head.collapse(true);
+      var from = document.createTextNode(MARK_FROM);
+      head.insertNode(from);
+      /* Inserting moved the selection; put it back between the markers for the command to act on. */
+      var between = document.createRange();
+      between.setStartAfter(from);
+      between.setEndBefore(to);
+      sel.removeAllRanges();
+      sel.addRange(between);
+      planted = true;
     }
     change();
-    if (from === null) return;
-    var a = locate(from), b = locate(to);
+    if (!planted) return;
+    var a = findMark(MARK_FROM);
+    var b = findMark(MARK_TO);
+    if (a) a[0].nodeValue = a[0].nodeValue.replace(MARK_FROM, '');
+    if (a && b && a[0] === b[0] && a[1] < b[1]) b[1] -= 1;
+    if (b) b[0].nodeValue = b[0].nodeValue.replace(MARK_TO, '');
+    if (!a || !b) return;
+    /*
+     * A text node the marker has just emptied is gone, and the caret goes where it was in its
+     * parent: a selection inside an empty text node is moved by the browser to the end of the line
+     * before, which is the very thing this is here to prevent.
+     */
+    function resolve(pair) {
+      var node = pair[0];
+      if (node.nodeValue !== '') return { c: node, o: pair[1], gone: null };
+      return { c: node.parentNode, o: Array.prototype.indexOf.call(node.parentNode.childNodes, node), gone: node };
+    }
+    var rb = resolve(b);
+    var ra = resolve(a);
+    /* Both markers can sit in one text node, which is then removed once. */
+    var both = ra.gone !== null && ra.gone === rb.gone;
+    if (rb.gone && rb.gone.parentNode) rb.gone.parentNode.removeChild(rb.gone);
+    if (ra.gone && !both && ra.gone.parentNode) {
+      ra.gone.parentNode.removeChild(ra.gone);
+      if (rb.gone && rb.c === ra.c && rb.o > ra.o) rb.o -= 1;
+    }
+    /* A line left with nothing in it needs its line break back, or it collapses to nothing. */
+    [ra.c, rb.c].forEach(function (el) {
+      if (el.nodeType === 1 && el !== ed && !el.firstChild) el.appendChild(document.createElement('br'));
+    });
     var r = document.createRange();
-    r.setStart(a[0], a[1]);
-    r.setEnd(b[0], b[1]);
+    r.setStart(ra.c, ra.o);
+    r.setEnd(rb.c, rb.o);
     sel.removeAllRanges();
     sel.addRange(r);
+    /* Nothing between the two ends — only a split in the text — is a caret, not a selection. */
+    if (r.toString() === '' && !r.collapsed) sel.collapseToStart();
   }
 
   function inList() {
@@ -298,6 +356,7 @@ const SCRIPT = String.raw`
   ed.addEventListener('input', function () {
     if (!ed.firstChild) ed.innerHTML = '<div><br></div>';
     refresh();
+    sendCaret();
     emit(false);
   });
   ed.addEventListener('focus', function () { send({ t: 'focus' }); sendState(); });
@@ -313,6 +372,7 @@ const SCRIPT = String.raw`
     if (sel.rangeCount && ed.contains(sel.anchorNode)) {
       saved = sel.getRangeAt(0).cloneRange();
       sendState();
+      sendCaret();
     }
   });
   /* The view is taller than the text; a tap on the empty part below it is a tap in the note. */
