@@ -155,3 +155,12 @@ export async function stuck(): Promise<OutboxItem[]> {
   )
   return rows.map((r) => ({ ...r, payload: JSON.parse(r.payload) as Record<string, unknown> }))
 }
+
+/** When the oldest unsent change was made, or `null` when nothing is waiting (stuck items included). */
+export async function oldestPendingAt(): Promise<string | null> {
+  const db = await getDatabase()
+  const row = await db.getFirstAsync<{ oldest: string | null }>(
+    'select min(local_created_at) as oldest from outbox',
+  )
+  return row?.oldest ?? null
+}

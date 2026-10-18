@@ -54,8 +54,12 @@ export const PRIORITY: Record<LadderKind, number> = {
 /** At most this many per person per day. */
 export const DAILY_CAP = 2
 
-/** How far ahead to schedule. Two weeks covers every rung and stays far under iOS's 64 pending. */
-export const HORIZON_DAYS = 14
+/**
+ * How far ahead to schedule: today and the fourteen days after it, so the quietest rung, "quiet for
+ * exactly fourteen days", can be planned from the day the app was last opened. Fifteen days at two a
+ * day stays far under iOS's 64 pending.
+ */
+export const HORIZON_DAYS = 15
 
 const MILESTONES = [7, 14, 30, 50, 100]
 

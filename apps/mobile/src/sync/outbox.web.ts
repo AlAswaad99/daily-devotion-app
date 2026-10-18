@@ -12,3 +12,7 @@ export async function stuckCount(): Promise<number> {
 }
 
 export async function retryStuck(): Promise<void> {}
+
+export async function oldestPendingAt(): Promise<string | null> {
+  return null
+}

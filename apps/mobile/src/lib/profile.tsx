@@ -10,7 +10,8 @@ import { translate, type StringKey } from './i18n'
 import { log } from './log'
 import { clearLocalData, getMeta, setMeta, META_TODAY } from '../db/database'
 import { localStreak, ministryToday, todayIsStale } from '../data/repository'
-import { pendingCount, retryStuck, stuckCount } from '../sync/outbox'
+import { oldestPendingAt, pendingCount, retryStuck, stuckCount } from '../sync/outbox'
+import { unsyncedDays as daysWaiting } from './sync-overdue'
 import { flushSoon, isOnline, syncNow } from '../sync/sync'
 import { isServerRefusal, REQUEST_TIMEOUT_MS, serial, settle, timeoutSignal, withPending } from './offline'
 import { flushPreferences } from './notification-prefs'
@@ -60,6 +61,8 @@ interface ProfileValue {
   queued: number
   /** Queued writes that have used up their attempts: kept on the phone, no longer being sent. */
   stuck: number
+  /** Whole days the oldest unsent change has been waiting; 0 when nothing is. */
+  unsyncedDays: number
   /** Gives the stuck writes another go and syncs at once. */
   retryStuck: () => Promise<void>
   refresh: () => Promise<void>
@@ -88,6 +91,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [todayStale, setTodayStale] = useState(false)
   const [queued, setQueued] = useState(0)
   const [stuck, setStuck] = useState(0)
+  const [waitingDays, setWaitingDays] = useState(0)
   const [loading, setLoading] = useState(true)
   /** Bumped whenever the ladder should be re-planned: after every refresh, and when a switch changes. */
   const [planVersion, setPlanVersion] = useState(0)
@@ -301,6 +305,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     const [owed, retired] = await Promise.all([pendingCount(), stuckCount()])
     setQueued(owed - retired)
     setStuck(retired)
+    setWaitingDays(daysWaiting(await oldestPendingAt()))
     setLoading(false)
     setPlanVersion((v) => v + 1)
 
@@ -424,6 +429,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       todayStale,
       queued,
       stuck,
+      unsyncedDays: waitingDays,
       retryStuck: async () => {
         await retryStuck()
         await sync({ force: true })
@@ -433,7 +439,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       language,
       t: (key, vars) => translate(key, language, vars),
     }),
-    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, refresh, sync, language],
+    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, waitingDays, refresh, sync, language],
   )
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>

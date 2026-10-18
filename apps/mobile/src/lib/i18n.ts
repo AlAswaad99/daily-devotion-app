@@ -281,6 +281,22 @@ const strings = {
     en: '{count} saved on this phone, waiting for a connection',
     am: '{count} በዚህ ስልክ ተቀምጧል፣ ግንኙነት እየጠበቀ ነው',
   },
+  syncOverdueTitle: { en: 'Some of your changes are still on this phone', am: 'አንዳንድ ለውጦችህ አሁንም በዚህ ስልክ ላይ ናቸው' },
+  syncOverdueBody: {
+    en: 'They haven’t reached the server for {days} days. Turn on your mobile data or Wi-Fi and sync, so nothing is lost if you change phones.',
+    am: 'ለ{days} ቀናት ወደ አገልጋዩ አልደረሱም። ስልክ ብትቀይር እንዳይጠፉ የሞባይል ዳታህን ወይም ዋይፋይህን አብርተህ አመሳስል።',
+  },
+  syncOverdueAction: { en: 'Sync now', am: 'አሁን አመሳስል' },
+  syncOverdueBusy: { en: 'Syncing…', am: 'በማመሳሰል ላይ…' },
+  syncOverdueOffline: {
+    en: 'No connection yet. Turn on your mobile data or Wi-Fi, then try again.',
+    am: 'ገና ግንኙነት የለም። የሞባይል ዳታህን ወይም ዋይፋይህን አብርተህ እንደገና ሞክር።',
+  },
+  syncOverdueDone: { en: 'All synced. Thank you.', am: 'ሁሉም ተመሳስሏል። አመሰግናለሁ።' },
+  syncOverdueFailed: {
+    en: 'Couldn’t finish syncing. Your changes are still safe on this phone — try again in a moment.',
+    am: 'ማመሳሰሉን መጨረስ አልተቻለም። ለውጦችህ አሁንም በዚህ ስልክ ላይ ደህና ናቸው — ጥቂት ቆይተህ እንደገና ሞክር።',
+  },
   syncStuckOne: {
     en: '1 thing couldn’t reach the server. It’s still safe on this phone.',
     am: '1 ነገር ወደ አገልጋዩ መድረስ አልቻለም። አሁንም በዚህ ስልክ ላይ ደህና ነው።',
@@ -421,8 +437,8 @@ const strings = {
   },
   focusAllowAction: { en: 'Open settings', am: 'ቅንብሮችን ክፈት' },
   focusWillSilence: {
-    en: 'Notifications will be silenced for {n} min.',
-    am: 'ማሳወቂያዎች ለ{n} ደቂቃ ጸጥ ይላሉ።',
+    en: 'Notifications will be silenced for {n} min. Your priority contacts can still reach you.',
+    am: 'ማሳወቂያዎች ለ{n} ደቂቃ ጸጥ ይላሉ። ቅድሚያ የሰጠሃቸው ሰዎች አሁንም ሊደውሉልህ ይችላሉ።',
   },
   focusWillNotSilence: { en: 'Notifications will stay on.', am: 'ማሳወቂያዎች እንደ ነበሩ ይቆያሉ።' },
   focusIosTitle: { en: 'Want quiet?', am: 'ጸጥታ ትፈልጋለህ?' },
@@ -595,6 +611,10 @@ const strings = {
   },
   signOutStay: { en: 'Stay signed in', am: 'እንደገባሁ ልቆይ' },
   signOutAnyway: { en: 'Sign out anyway', am: 'ለማንኛውም ውጣ' },
+  deleteNeedsData: {
+    en: 'Deleting your data has to reach the server, so it is removed there too. Turn on your mobile data or Wi-Fi, then try again.',
+    am: 'መረጃህን ማጥፋት ከአገልጋዩም እንዲጠፋ ወደ አገልጋዩ መድረስ አለበት። የሞባይል ዳታህን ወይም ዋይፋይህን አብርተህ እንደገና ሞክር።',
+  },
   deleteCouldNotReach: {
     en: 'Couldn’t reach the server. Nothing was deleted — try again when you have a connection.',
     am: 'አገልጋዩን ማግኘት አልተቻለም። ምንም አልጠፋም — ግንኙነት ሲኖርህ እንደገና ሞክር።',

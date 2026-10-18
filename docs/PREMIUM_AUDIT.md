@@ -367,3 +367,34 @@ Run on one mid-range Android (ideally Tecno, Infinix or Xiaomi) and one iPhone. 
 - [ ] Miss more days than you have shields left. "Start again" copy, gentle Elfie.
 - [ ] Brand-new account that misses day 1. It shouldn't read as "flame gone out".
 - [ ] Read yesterday's day today. The copy says it won't count, and today's alarm still rings (fails today: 1.1, #5).
+
+
+---
+
+## 5. Status after the fixes (2026-10-19)
+
+Done, in four commits: the top five, Layer 1, Layer 2, Layer 3, plus the decisions below.
+Not device-tested: every Kotlin change, the animation changes, the notification flows.
+Run `pnpm db:reset && pnpm db:test` for migration `20261017000100_streak_copy_consistency.sql`
+(the owner reports it has been applied).
+
+Decisions taken with the owner:
+
+- **Audience.** Mostly Ethiopian members in Ethiopia, so the alarm stays on the phone's clock, which is
+  Addis Ababa time for them. Travelling members are a rare case and are not specially handled.
+- **Do Not Disturb.** Focus now uses priority-only, so starred contacts and repeat callers ring through.
+  A phone already set stricter (nothing at all, or alarms only) keeps its own setting.
+- **Delete my data.** Asks the member to turn on mobile data or Wi-Fi first, since deletion has to
+  reach the server.
+- **Unsent changes.** After four days of unsent changes the Settings icon shows a dot, and Settings
+  shows a banner with a "Sync now" button that says what to do when there is no connection.
+- **Reminder horizon.** The reminder plan now reaches fifteen days, so the fourteen-day "still here
+  whenever you want" rung can actually fire from the day of the last visit (it is off by default).
+  After the last planned reminder the app stays quiet until it is opened again; that is deliberate.
+
+Still open:
+
+- Localisation of every new Amharic string, and the naming and register questions (2.7, 2.8), with a
+  native speaker.
+- 1.6: a prayer session killed mid-way never reaches the history.
+- Shipping tomorrow's content a day early, so a night offline never leaves today unreadable.

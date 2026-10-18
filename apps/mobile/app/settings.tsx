@@ -16,6 +16,7 @@ import { SettingsToggle } from '../src/components/SettingsToggle'
 import { Kicker, PaperCard, ScreenHeader, Title, UiText } from '../src/components/ui'
 import { useProfile, type ProfileEdit } from '../src/lib/profile'
 import { pendingCount } from '../src/sync/outbox'
+import { isOnline } from '../src/sync/sync'
 import { useSession } from '../src/lib/session'
 import { getPreferences, setAllPreferences } from '../src/lib/notifications'
 import { supabase } from '../src/lib/supabase'
@@ -27,6 +28,7 @@ import { fonts, theme, themedStyles } from '../src/lib/theme'
 import { useScheme } from '../src/lib/theme-provider'
 import { PalettePicker, SchemePicker } from '../src/components/ThemeControls'
 import { SyncNotice } from '../src/components/SyncNotice'
+import { SyncOverdueBanner } from '../src/components/SyncOverdueBanner'
 import { ReminderAccessNotice } from '../src/components/ReminderAccessNotice'
 import { ElfieTour } from '../src/components/ElfieTour'
 import { AlarmSettings } from '../src/components/AlarmSettings'
@@ -156,6 +158,20 @@ export default function Settings() {
   }
 
   const confirmDelete = () => {
+    /*
+     * Deleting has to reach the server, or the data is only hidden on this phone. Say so before
+     * asking for a confirmation that could not be acted on, and name the fix: turning data on.
+     */
+    void isOnline().then((online) => {
+      if (!online) {
+        alert(t('deleteMyData'), t('deleteNeedsData'))
+        return
+      }
+      askToDelete()
+    })
+  }
+
+  const askToDelete = () => {
     alert(t('deleteConfirmTitle'), t('deleteConfirmBody'), [
       { text: t('cancel'), style: 'cancel' },
       {
@@ -220,6 +236,7 @@ export default function Settings() {
           {t('settings')}
         </Title>
 
+        <SyncOverdueBanner style={styles.overdue} />
         <SyncNotice tone="paper" style={styles.syncNotice} />
 
         <View style={styles.sections}>
@@ -465,6 +482,7 @@ const styles = themedStyles(() => StyleSheet.create({
   header: { paddingHorizontal: 20 },
   title: { paddingHorizontal: 26, paddingTop: 14 },
   batteryHint: { marginTop: 12, paddingVertical: 4, paddingHorizontal: 4 },
+  overdue: { marginHorizontal: 26, marginTop: 14 },
   syncNotice: { paddingHorizontal: 26, paddingTop: 10, alignItems: 'flex-start' },
 
   sections: { paddingHorizontal: 20, paddingTop: 22, gap: 22 },

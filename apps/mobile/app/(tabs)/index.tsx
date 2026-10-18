@@ -34,6 +34,7 @@ import { log } from '../../src/lib/log'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { StartDisclaimer } from '../../src/components/StartDisclaimer'
 import { SyncNotice } from '../../src/components/SyncNotice'
+import { isSyncOverdue } from '../../src/lib/sync-overdue'
 import { ReminderAccessNotice } from '../../src/components/ReminderAccessNotice'
 import { getPreferences } from '../../src/lib/notifications'
 import { useProfile } from '../../src/lib/profile'
@@ -81,6 +82,7 @@ export default function Today() {
     loading: profileLoading,
     language,
     sync,
+    unsyncedDays,
   } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -322,6 +324,8 @@ export default function Today() {
         <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={styles.gearFill} />
         <Icon name="gear" size={17} colour={tint('#dfe9c4')} />
+        {/* Changes have waited days for a connection: Settings has the button that sends them. */}
+        {isSyncOverdue(unsyncedDays) && <View style={styles.gearBadge} />}
       </Pressable>
 
       <View
@@ -573,6 +577,17 @@ const styles = themedStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,.18)',
     zIndex: 8,
+  },
+  gearBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: '#F0A04B',
+    borderWidth: 1.5,
+    borderColor: tint('rgba(12,16,5,.9)'),
   },
   gearFill: { ...StyleSheet.absoluteFillObject, backgroundColor: tint('rgba(12,16,5,.42)') },
 

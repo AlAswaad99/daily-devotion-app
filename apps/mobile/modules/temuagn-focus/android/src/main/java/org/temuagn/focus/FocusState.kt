@@ -75,7 +75,18 @@ internal object FocusState {
       .apply()
 
     Log.i("TemuagnFocus", "silencing notifications until $deadline (was $previous)")
-    manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
+
+    /*
+     * Priority only, not total silence: the member's own starred contacts and repeat callers can
+     * still ring through, which for a young person is a parent or a leader who needs them. A phone
+     * already set stricter than that (nothing at all, or alarms only) keeps its own setting; a
+     * prayer session must never loosen it.
+     */
+    val stricter = previous == NotificationManager.INTERRUPTION_FILTER_NONE ||
+      previous == NotificationManager.INTERRUPTION_FILTER_ALARMS
+    if (!stricter) {
+      manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+    }
   }
 
   /**
@@ -103,8 +114,9 @@ internal object FocusState {
        * gives it back itself is not something to assume: if the phone is still silenced, remember
        * it so the member is told, rather than left wondering why nothing rings.
        */
-      val stillSilenced = notifications(context).currentInterruptionFilter ==
-        NotificationManager.INTERRUPTION_FILTER_NONE
+      val current = notifications(context).currentInterruptionFilter
+      val stillSilenced = current == NotificationManager.INTERRUPTION_FILTER_PRIORITY &&
+        previous != NotificationManager.INTERRUPTION_FILTER_PRIORITY
       if (stillSilenced) prefs.edit().putBoolean(KEY_STUCK, true).apply()
       Log.w("TemuagnFocus", "could not restore notifications (by $by): access is gone, silenced=$stillSilenced")
       return false
