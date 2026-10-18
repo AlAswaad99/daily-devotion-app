@@ -15,6 +15,7 @@ import { InkBackdrop } from '../../src/components/Backdrop'
 import { CustomTimeSheet } from '../../src/components/CustomTimeSheet'
 import { Icon } from '../../src/components/Icon'
 import { Kicker } from '../../src/components/ui'
+import { getCompletion, getDayForDate } from '../../src/data/repository'
 import { endSession, startSession } from '../../src/data/prayer'
 import { alert } from '../../src/lib/alert'
 import { useCustomPresets } from '../../src/lib/focus-presets'
@@ -53,7 +54,7 @@ const mmss = (seconds: number) => {
 export default function Focus() {
   /* Re-render when the colour theme or scheme changes. */
   useScheme()
-  const { t, language } = useProfile()
+  const { t, language, today } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { setHidden } = useNavVisibility()
@@ -70,6 +71,24 @@ export default function Focus() {
 
   const [canSilence, setCanSilence] = useState(false)
   const [repaired, setRepaired] = useState(false)
+  /** After a session: is there still a devotion to read today? Then that is the next step. */
+  const [devotionToRead, setDevotionToRead] = useState(false)
+
+  useEffect(() => {
+    if (!finished || !today) {
+      setDevotionToRead(false)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      const day = await getDayForDate(today)
+      const done = day ? (await getCompletion(day.id)) !== null : true
+      if (!cancelled) setDevotionToRead(day !== null && !day.locked && !done)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [finished, today])
 
   /*
    * The end time, not a countdown that ticks down.
@@ -472,6 +491,15 @@ export default function Focus() {
                 ? t('focusUninterrupted')
                 : `${t('focusSteppedAway')} ${finished.interruptions}`}
             </Text>
+            {devotionToRead && (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => router.replace('/')}
+              >
+                <Text style={[styles.cardAction, { fontFamily: f.label }]}>{t('focusNextRead')}</Text>
+              </Pressable>
+            )}
           </View>
         )}
       </ScrollView>

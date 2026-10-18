@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { PaperBackdrop } from '../../src/components/Backdrop'
 import { NotesList } from '../../src/components/notes/NotesList'
 import { ReflectionsList } from '../../src/components/notes/ReflectionsList'
+import { SyncNotice } from '../../src/components/SyncNotice'
 import { useProfile } from '../../src/lib/profile'
 import { fonts, theme, themedStyles } from '../../src/lib/theme'
 import { useScheme } from '../../src/lib/theme-provider'
@@ -57,6 +58,7 @@ export default function Reflect() {
           </Pressable>
         ))}
       </View>
+      <SyncNotice tone="paper" style={styles.sync} />
     </View>
   )
 
@@ -71,6 +73,7 @@ export default function Reflect() {
 const styles = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.color.bg },
   top: { gap: theme.space(1.25) },
+  sync: { alignItems: 'flex-start' },
   kicker: {
     fontSize: theme.size.kicker,
     letterSpacing: theme.tracking.kicker,

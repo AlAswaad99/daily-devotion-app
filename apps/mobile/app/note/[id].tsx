@@ -41,6 +41,7 @@ import { useScheme } from '../../src/lib/theme-provider'
  * first one, which creates the note, can never be raced by the second.
  */
 const SAVE_AFTER_MS = 700
+const RETRY_AFTER_MS = 5000
 
 export default function NoteScreen() {
   useScheme()
@@ -74,6 +75,8 @@ export default function NoteScreen() {
   const [verses, setVerses] = useState<PassageVerse[] | null>(null)
   const [related, setRelated] = useState<Note[]>([])
   const [saved, setSaved] = useState(false)
+  /** A save that did not go through: said out loud, and tried again shortly. */
+  const [saveFailed, setSaveFailed] = useState(false)
   const [pickingFolder, setPickingFolder] = useState(false)
   const [namingFolder, setNamingFolder] = useState(false)
 
@@ -127,8 +130,12 @@ export default function NoteScreen() {
           if (next) setNote(next)
         }
         setSaved(true)
+        setSaveFailed(false)
       } catch {
         setSaved(false)
+        setSaveFailed(true)
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => void persist(), RETRY_AFTER_MS)
       }
     })
     return chain.current
@@ -356,6 +363,9 @@ export default function NoteScreen() {
           <BackButton onPress={() => void leave()} label={t('back')} />
           <Kicker language={language} style={styles.headerKicker}>{kicker}</Kicker>
           {saved && <Text style={[styles.saved, { fontFamily: f.label }]}>{t('savedOnThisPhone')}</Text>}
+          {!saved && saveFailed && (
+            <Text style={[styles.saved, { fontFamily: f.label }]}>{t('noteNotSaved')}</Text>
+          )}
           {note !== null && (
             <Pressable
               accessibilityRole="button"

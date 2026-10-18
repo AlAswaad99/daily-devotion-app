@@ -12,6 +12,7 @@ import { PaperBackdrop } from '../../src/components/Backdrop'
 import { ElfieCard } from '../../src/components/ElfieCard'
 import { Icon } from '../../src/components/Icon'
 import { PrimaryButton } from '../../src/components/PrimaryButton'
+import { SyncNotice } from '../../src/components/SyncNotice'
 import { ReflectionField } from '../../src/components/ReflectionField'
 import { StreakMomentView } from '../../src/components/StreakMomentView'
 import { BackButton, Body, Kicker, PaperCard, Title } from '../../src/components/ui'
@@ -48,7 +49,7 @@ export default function FinishDevotion() {
     depth?: string
     early?: string
   }>()
-  const { language, t, refresh, profile, streak } = useProfile()
+  const { language, t, refresh, profile, streak, today } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const f = fonts(language)
@@ -122,10 +123,11 @@ export default function FinishDevotion() {
       setCelebrating(true)
     } catch (e) {
       log.error('finish', 'could not finish the devotion', e)
-      setError(e instanceof Error ? e.message : String(e))
+      // The reason is in the log. The member needs to know their words are safe and what to do.
+      setError(t('finishFailed'))
       setSaving(false)
     }
-  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, leave, profile, streak])
+  }, [day, text, initial, alreadyDone, seconds, depth, early, refresh, leave, profile, streak, t])
 
   if (loading) {
     return (
@@ -145,6 +147,12 @@ export default function FinishDevotion() {
   }
 
   const topic = language === 'am' ? day.topic_am : day.topic_en
+  /*
+   * A day read after its own date is marked read everywhere, but the streak does not take it.
+   * Saying "today's devotion finished" over that would be a small lie, and the streak would
+   * quietly not move; so the card says what happened and what still counts.
+   */
+  const readLate = today !== null && day.scheduled_date < today
 
   return (
     <KeyboardAvoidingView
@@ -196,6 +204,8 @@ export default function FinishDevotion() {
 
           {error !== null && <Text style={styles.error}>{error}</Text>}
 
+          <SyncNotice tone="paper" style={styles.sync} />
+
           <View style={styles.footer}>
             <PrimaryButton
               language={language}
@@ -215,8 +225,8 @@ export default function FinishDevotion() {
         visible={celebrating && moment === null}
         language={language}
         mood="pleased"
-        title={t('elfieDoneTitle')}
-        body={t('elfieDoneBody')}
+        title={readLate ? t('elfieLateTitle') : t('elfieDoneTitle')}
+        body={readLate ? t('elfieLateBody') : t('elfieDoneBody')}
         primary={{ label: t('elfieDoneContinue'), onPress: leave }}
         onClose={leave}
       />
@@ -254,6 +264,7 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   prompt: { flex: 1 },
 
+  sync: { marginTop: 18 },
   footer: { marginTop: 26 },
   error: { marginTop: 16, color: theme.color.danger, textAlign: 'center' },
 }))

@@ -52,6 +52,17 @@ const strings = {
     en: "That's today's devotion finished. Elfie will be here tomorrow.",
     am: 'የዛሬው ጥሞና ተጠናቋል። ኤልፊ ነገ እዚህ ትጠብቅሃለች።',
   },
+  elfieLateTitle: { en: 'Marked as read', am: 'እንደተነበበ ተመዝግቧል' },
+  elfieLateBody: {
+    en: 'Days read after their date don’t add to your streak. Today’s devotion will.',
+    am: 'ከቀኑ በኋላ የሚነበቡ ቀናት ወደ ተከታታይህ አይጨመሩም። የዛሬው ጥሞና ግን ይጨመራል።',
+  },
+  finishFailed: {
+    en: 'Couldn’t save just now. Nothing you wrote is lost — try Finish again.',
+    am: 'አሁን ማስቀመጥ አልተቻለም። የጻፍከው ምንም አልጠፋም — ጨርስን እንደገና ሞክር።',
+  },
+  noteNotSaved: { en: 'Not saved yet — trying again', am: 'ገና አልተቀመጠም — እንደገና እየሞከረ ነው' },
+  focusNextRead: { en: 'Read today’s devotion →', am: 'የዛሬውን ጥሞና አንብብ →' },
   elfieDoneContinue: { en: 'Continue', am: 'ቀጥል' },
   keepReading: { en: 'Keep reading', am: 'ማንበብ ቀጥል' },
 
@@ -947,7 +958,7 @@ export const STREAK_COPY: Record<
     },
     held: {
       msg: 'Your {number}-day streak is on hold.',
-      sub: 'You missed {missedText}. Use your shields before it slips away.',
+      sub: 'You missed {missedText}. Your streak waits on hold for as long as your shields can cover every missed day.',
     },
     out: {
       msg: 'The flame has gone out.',
@@ -969,7 +980,7 @@ export const STREAK_COPY: Record<
     },
     held: {
       msg: 'የ{number} ቀን ተከታታይህ ቆሟል።',
-      sub: '{missed} ቀን አምልጠዋል። ሳይጠፋ ጋሻዎችህን ተጠቀም።',
+      sub: '{missed} ቀን አምልጠዋል። ጋሻዎችህ ያመለጡትን ሁሉ መሸፈን እስከቻሉ ድረስ ተከታታይህ ቆሞ ይጠብቃል።',
     },
     out: {
       msg: 'ነበልባሉ ጠፍቷል።',

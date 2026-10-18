@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useProfile } from '../lib/profile'
 import { isBlank } from '../lib/rich-text'
 import { fonts, theme, themedStyles } from '../lib/theme'
@@ -48,28 +48,55 @@ export function ReflectionField({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const f = fonts(language)
 
+  /*
+   * What the field holds now and what was last written, kept in refs so the leave handlers below
+   * see the latest of both. A pause in typing saves; so does leaving the screen and sending the
+   * app to the background — otherwise the last second of typing before Back, or before the
+   * phone is pocketed and the process reclaimed, is the one that is lost.
+   */
+  const latest = useRef(value)
+  const written = useRef(value)
+  const save = useRef(onSave)
+  save.current = onSave
+
+  const writeNow = (next: string) => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    if (next === written.current) return Promise.resolve()
+    written.current = next
+    return save.current(next)
+  }
+
   // Adopt a value that arrived from a sync while this field was idle.
   useEffect(() => {
     setText(value)
+    latest.current = value
+    written.current = value
   }, [value])
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' && timer.current) void writeNow(latest.current)
+    })
+    return () => {
+      sub.remove()
+      if (timer.current) void writeNow(latest.current)
+    }
   }, [])
 
   const change = (next: string) => {
     setText(next)
+    latest.current = next
     onTextChange?.(next)
     setSaved(false)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      void onSave(next).then(() => setSaved(true))
+      void writeNow(next).then(() => setSaved(true))
     }, SAVE_AFTER_MS)
   }
 
   const flush = () => {
-    if (timer.current) clearTimeout(timer.current)
-    void onSave(text).then(() => setSaved(true))
+    void writeNow(text).then(() => setSaved(true))
   }
 
   const ready = !isBlank(text)
