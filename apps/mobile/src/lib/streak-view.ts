@@ -46,6 +46,7 @@ export function streakFace(streak: StreakSummary | null, today: string | null): 
       left,
       more: left === 1 ? 'one more day' : `${left} more days`,
       number: held?.number ?? 0,
+      best: streak?.best ?? 0,
       missed,
       missedText: days(missed),
       remaining: streak?.restores.remaining ?? 0,

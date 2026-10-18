@@ -41,6 +41,15 @@ class TemuagnFocusModule : Module() {
 
     Function("isSilencing") { FocusState.isHeld(context) }
 
+    /** See `FocusState.consumeStuck`: told once, when the phone is silent and only the member can fix it. */
+    Function("couldNotRestore") { FocusState.consumeStuck(context) }
+
+    /**
+     * When the running session ends, or 0. A screen rebuilt under a live session uses it to find
+     * the session again instead of showing none while the service carries on silencing the phone.
+     */
+    Function("activeDeadline") { FocusService.activeDeadline.toDouble() }
+
     /**
      * Hand the session to the service, with the moment it must end and the words for its
      * ongoing notification (in the member's language, which only JavaScript knows).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StreakSummary } from '@abide/domain'
-import { missedRun } from '../src/lib/streak-stage'
+import { missedRun, streakStage } from '../src/lib/streak-stage'
 
 const summary = (missedDates: string[], lastCountedDate: string | null): StreakSummary =>
   ({ missedDates, lastCountedDate }) as unknown as StreakSummary
@@ -24,5 +24,18 @@ describe('the run of missed days', () => {
 
   it('is zero with no summary', () => {
     expect(missedRun(null, '2026-10-03')).toBe(0)
+  })
+})
+
+describe('when a streak counts as lost', () => {
+  const lapsed = (best: number) =>
+    ({ current: 0, run: 0, best, held: null, missedDates: ['2026-10-10'] }) as unknown as StreakSummary
+
+  it('is only when there was a streak to lose', () => {
+    expect(streakStage(lapsed(12))).toBe('out')
+  })
+
+  it('is not for a member who never reached seven days: they are at the beginning', () => {
+    expect(streakStage(lapsed(0))).toBe('none')
   })
 })

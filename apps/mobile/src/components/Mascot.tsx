@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, { useReducedMotion } from 'react-native-reanimated'
+import Animated from 'react-native-reanimated'
+import { useCalmMotion } from '../lib/calm-motion'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import { useMascotMoves } from '../lib/mascot-moves'
 import type { MoveKey } from '../lib/mascot-move-data'
@@ -62,7 +63,7 @@ export function Mascot({
 }) {
   const [setRiveRef, riveRef] = useRive()
   const [failed, setFailed] = useState(false)
-  const reduced = useReducedMotion()
+  const reduced = useCalmMotion()
   const worn = visibleAccessory(useSeasonalAccessory(accessory), mood)
 
   /** Sets one of the view model's enums; a file without that property is left alone. */

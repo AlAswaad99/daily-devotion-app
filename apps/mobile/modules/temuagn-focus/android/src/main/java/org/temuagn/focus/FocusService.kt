@@ -57,6 +57,11 @@ class FocusService : Service() {
     var running = false
       private set
 
+    /** When the running session ends, in epoch milliseconds; 0 when none is running. */
+    @Volatile
+    var activeDeadline = 0L
+      private set
+
     /** The words on the ongoing notification come from JavaScript, in the member's language. */
     fun start(context: Context, deadline: Long, title: String, silenced: String, plain: String) {
       val intent = Intent(context, FocusService::class.java)
@@ -100,6 +105,7 @@ class FocusService : Service() {
         intent.getStringExtra(EXTRA_PLAIN)?.let { plainText = it }
 
         running = true
+        activeDeadline = deadline
         startForeground(deadline)
         FocusState.silence(this, deadline)
         scheduleAlarm(deadline)
@@ -135,6 +141,7 @@ class FocusService : Service() {
 
   override fun onDestroy() {
     running = false
+    activeDeadline = 0L
     FocusState.restore(this, "service destroyed")
     cancelAlarm()
     ending?.let { handler.removeCallbacks(it) }
@@ -143,6 +150,7 @@ class FocusService : Service() {
 
   private fun finish(by: String = "session ended") {
     running = false
+    activeDeadline = 0L
     FocusState.restore(this, by)
     cancelAlarm()
     ending?.let { handler.removeCallbacks(it) }

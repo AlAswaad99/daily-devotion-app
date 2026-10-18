@@ -1,5 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, {
@@ -45,6 +46,9 @@ import { useScheme } from '../../src/lib/theme-provider'
 
 /** The design's three. Five is a breath, twenty-five is a discipline. */
 const PRESETS = [5, 15, 25]
+
+/** The running session's id and length, kept so a screen that is rebuilt can pick it back up. */
+const ACTIVE_KEY = 'abide.focus.active'
 
 const mmss = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds))
@@ -129,6 +133,27 @@ export default function Focus() {
     }, []),
   )
 
+  /*
+   * A session that outlived this screen. Android can rebuild the activity under a running
+   * session (a rotation, a language change, "don't keep activities"), and the service carries on
+   * silencing the phone while this screen, starting from nothing, would show no session and no
+   * way to end it. The service knows when it ends; the id and length were written down at the start.
+   */
+  useEffect(() => {
+    const deadline = focus.activeDeadline()
+    if (deadline <= Date.now()) return
+    void AsyncStorage.getItem(ACTIVE_KEY)
+      .then((raw) => {
+        if (!raw || runningRef.current) return
+        const saved = JSON.parse(raw) as { id: string; minutes: number }
+        endsAt.current = deadline
+        setMinutes(saved.minutes)
+        setRemaining(Math.max(0, (deadline - Date.now()) / 1000))
+        setSessionId(saved.id)
+      })
+      .catch(() => {})
+  }, [])
+
   /* Coming back from Android's settings screen, what was granted has changed. */
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -162,6 +187,7 @@ export default function Focus() {
       setSessionId(null)
       endsAt.current = null
       focus.endSession()
+      void AsyncStorage.removeItem(ACTIVE_KEY).catch(() => {})
       /*
        * The end-of-session notice is for someone who is not looking. Ending by hand, or
        * finishing with the app in front, has already said it; finishing in the background
@@ -235,7 +261,9 @@ export default function Focus() {
       title: t('focusDoneNoticeTitle'),
       body: t('focusDoneNoticeBody', { n: minutes }),
     })
-    setSessionId(await startSession())
+    const id = await startSession()
+    void AsyncStorage.setItem(ACTIVE_KEY, JSON.stringify({ id, minutes })).catch(() => {})
+    setSessionId(id)
   }
 
   const f = fonts(language)

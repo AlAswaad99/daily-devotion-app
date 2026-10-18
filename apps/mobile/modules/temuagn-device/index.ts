@@ -56,6 +56,7 @@ interface TemuagnDeviceNative {
   testAlarm(): void
   setAppIcon(name: string): boolean
   currentAppIcon(): string
+  powerSaveMode(): boolean
 }
 
 const native = Platform.OS === 'android' ? requireOptionalNativeModule<TemuagnDeviceNative>('TemuagnDevice') : null
@@ -90,3 +91,6 @@ export const testAlarm = (): void => attempt(() => native?.testAlarm(), undefine
 export const setAppIcon = (name: string): boolean => attempt(() => native?.setAppIcon(name) ?? false, false)
 
 export const currentAppIcon = (): string => attempt(() => native?.currentAppIcon() ?? 'default', 'default')
+
+/** Whether the phone is in battery saver, where looping animation is a cost worth not paying. */
+export const isPowerSaveMode = (): boolean => attempt(() => native?.powerSaveMode() ?? false, false)

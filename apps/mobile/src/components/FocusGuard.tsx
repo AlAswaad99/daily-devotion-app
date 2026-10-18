@@ -22,9 +22,14 @@ export function FocusGuard() {
 
   useEffect(() => {
     const repair = () => {
-      if (!focus.repair()) return
-      log.info('focus', 'restored Do Not Disturb left on by an earlier session')
-      alert(translate('focusRestoredTitle', language), translate('focusRestored', language))
+      if (focus.repair()) {
+        log.info('focus', 'restored Do Not Disturb left on by an earlier session')
+        alert(translate('focusRestoredTitle', language), translate('focusRestored', language))
+      } else if (focus.couldNotRestore()) {
+        // Access was taken away mid-session, so the phone is still silent and only the member can fix it.
+        log.info('focus', 'Do Not Disturb left on and access is gone; asking the member to turn it off')
+        alert(translate('focusStuckTitle', language), translate('focusStuckBody', language))
+      }
     }
     repair()
     const sub = AppState.addEventListener('change', (state) => {

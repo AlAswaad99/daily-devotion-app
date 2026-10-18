@@ -67,8 +67,17 @@ export const MEMBER_FACING_KINDS: NotificationKind[] = [
   'broadcast',
 ]
 
-export async function registerForPushNotifications(): Promise<string | null> {
+export async function registerForPushNotifications(
+  options: { ask?: boolean } = {},
+): Promise<string | null> {
   if (Platform.OS === 'web') return null
+  /*
+   * `ask: false` registers this phone only if permission is already there. The profile does this
+   * on every launch to keep the token fresh, and the system prompt must not appear out of the
+   * blue then: onboarding and the reminders card in Settings are where it is asked for, with
+   * the reason beside it.
+   */
+  const ask = options.ask ?? true
 
   /*
    * An iOS *simulator* genuinely cannot produce a push token — APNs has nothing to
@@ -87,7 +96,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
   const existing = await Notifications.getPermissionsAsync()
   let status = existing.status
 
-  if (status !== 'granted') {
+  if (status !== 'granted' && ask) {
     const requested = await Notifications.requestPermissionsAsync()
     status = requested.status
   }

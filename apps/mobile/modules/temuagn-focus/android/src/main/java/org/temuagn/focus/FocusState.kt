@@ -22,6 +22,7 @@ internal object FocusState {
   private const val KEY_HELD = "dnd_held"
   private const val KEY_PREVIOUS = "previous_filter"
   private const val KEY_DEADLINE = "deadline"
+  private const val KEY_STUCK = "stuck_silent"
 
   private fun prefs(context: Context) =
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -40,6 +41,17 @@ internal object FocusState {
     notifications(context).isNotificationPolicyAccessGranted
 
   fun isHeld(context: Context): Boolean = prefs(context).getBoolean(KEY_HELD, false)
+
+  /**
+   * True once, if the last restore could not happen because access was taken away and the phone is
+   * still silenced. Reading it clears it: the member is told one time, and it is theirs to fix.
+   */
+  fun consumeStuck(context: Context): Boolean {
+    val prefs = prefs(context)
+    val stuck = prefs.getBoolean(KEY_STUCK, false)
+    if (stuck) prefs.edit().putBoolean(KEY_STUCK, false).apply()
+    return stuck
+  }
 
   fun deadline(context: Context): Long = prefs(context).getLong(KEY_DEADLINE, 0L)
 
@@ -85,7 +97,20 @@ internal object FocusState {
     val previous = prefs.getInt(KEY_PREVIOUS, NotificationManager.INTERRUPTION_FILTER_ALL)
     prefs.edit().putBoolean(KEY_HELD, false).putLong(KEY_DEADLINE, 0L).apply()
 
-    if (canSilence(context)) {
+    if (!canSilence(context)) {
+      /*
+       * Access was withdrawn mid-session, so nothing here can put the filter back. Whether Android
+       * gives it back itself is not something to assume: if the phone is still silenced, remember
+       * it so the member is told, rather than left wondering why nothing rings.
+       */
+      val stillSilenced = notifications(context).currentInterruptionFilter ==
+        NotificationManager.INTERRUPTION_FILTER_NONE
+      if (stillSilenced) prefs.edit().putBoolean(KEY_STUCK, true).apply()
+      Log.w("TemuagnFocus", "could not restore notifications (by $by): access is gone, silenced=$stillSilenced")
+      return false
+    }
+
+    run {
       val manager = notifications(context)
       /*
        * `UNKNOWN` is what the system reports when it has no opinion, and passing it

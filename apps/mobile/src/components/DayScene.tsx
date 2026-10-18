@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import { useReducedMotion } from 'react-native-reanimated'
+import { useCalmMotion } from '../lib/calm-motion'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import type { PartOfDay } from '@abide/domain'
 import { DayScene as DayScenePlain } from './DayScenePlain'
@@ -38,7 +38,7 @@ export function DayScene({
   animate?: boolean
   style?: StyleProp<ViewStyle>
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useCalmMotion()
   const [setRiveRef, riveRef] = useRive()
   const [failed, setFailed] = useState(false)
 

@@ -99,26 +99,35 @@ export default function Today() {
   const [cardStackHeight, setCardStackHeight] = useState(165)
   const [remindersOn, setRemindersOn] = useState(true)
   const [loading, setLoading] = useState(true)
+  /** The local database could not be read: say so, rather than spinning for ever. */
+  const [loadFailed, setLoadFailed] = useState(false)
   /* The greetings the ministry added: the cached ones at once, refreshed in the background. */
   const [customGreetings, setCustomGreetings] = useState<CustomGreeting[]>([])
 
   const load = useCallback(async () => {
-    const counts = await contentCounts()
-    setCached(counts)
+    try {
+      const counts = await contentCounts()
+      setCached(counts)
 
-    if (!today) {
-      log.info('today', 'no ministry date cached yet; waiting for a sync', counts)
+      if (!today) {
+        log.info('today', 'no ministry date cached yet; waiting for a sync', counts)
+        return
+      }
+
+      // Local only. There is no spinner waiting on a network here, by design.
+      const row = await getDayForDate(today)
+      log.info('today', 'local lookup', { today, found: Boolean(row), ...counts })
+      setDay(row)
+      setComplete(row ? (await getCompletion(row.id)) !== null : false)
+      setBegun(await hasBegunToday(today))
+      setLoadFailed(false)
+    } catch (error) {
+      // A full or damaged local database: the screen says so and offers to try again.
+      log.error('today', 'could not read the local database', error)
+      setLoadFailed(true)
+    } finally {
       setLoading(false)
-      return
     }
-
-    // Local only. There is no spinner waiting on a network here, by design.
-    const row = await getDayForDate(today)
-    log.info('today', 'local lookup', { today, found: Boolean(row), ...counts })
-    setDay(row)
-    setComplete(row ? (await getCompletion(row.id)) !== null : false)
-    setBegun(await hasBegunToday(today))
-    setLoading(false)
   }, [today])
 
   /* A streak on hold can be saved from here, without going to look for how. */
@@ -262,7 +271,9 @@ export default function Today() {
 
   /* The states that replace the devotion card, each a message rather than a study. */
   const notice =
-    /* Past the last date the server reported, with nothing readable for today: say so, and that reading still counts. */
+    !loading && loadFailed
+      ? { kicker: t('loadFailedTitle'), body: t('loadFailedBody'), retry: true }
+      : /* Past the last date the server reported, with nothing readable for today: say so, and that reading still counts. */
     !loading && todayStale && (!day || day.locked)
       ? { kicker: t('todayNotArrived'), body: t('todayNotArrivedBody'), retry: true }
       : !loading && (!today || staleLocked)
@@ -363,8 +374,9 @@ export default function Today() {
           lantern={arrived}
           accessory={accessoryForPart(part)}
           mood={
+            /* Never sad here: a lost streak is met with a patient Elfie, and the words say what to do. */
             state === 'out'
-              ? 'sad'
+              ? 'waiting'
               : complete
                 ? 'pleased'
                 : state === 'low'

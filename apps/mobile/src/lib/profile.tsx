@@ -338,7 +338,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   // not fatal: the app works perfectly well with notifications unavailable.
   useEffect(() => {
     if (!profile?.id) return
-    void registerForPushNotifications()
+    void registerForPushNotifications({ ask: false })
     // Keyed on the id: `profile` is a fresh object on every sync, which had this
     // re-registering several times a minute.
   }, [profile?.id])

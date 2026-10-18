@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import { useReducedMotion } from 'react-native-reanimated'
+import { useCalmMotion } from '../lib/calm-motion'
 import Rive, { AutoBind, Fit, useRive } from 'rive-react-native'
 import type { StreakState } from '../lib/v3-logic'
 import { Flame as FlamePlain } from './FlamePlain'
@@ -37,7 +37,7 @@ export function Flame({
   size?: number
   style?: StyleProp<ViewStyle>
 }) {
-  const reduced = useReducedMotion()
+  const reduced = useCalmMotion()
   const [setRiveRef, riveRef] = useRive()
   const [failed, setFailed] = useState(false)
   const { flick, smoke } = FLICKER_SMOKE[state]

@@ -23,7 +23,12 @@ export function streakStage(streak: StreakSummary | null): StreakStage {
   if (streak.current > 0) return 'streak'
   if (streak.held) return 'held'
   if (streak.run > 0) return 'building'
-  return streak.missedDates.length > 0 ? 'out' : 'none'
+  /*
+   * "Out" is for a streak that was lost. Someone who never reached seven days has nothing to
+   * mourn, and telling them a flame "has gone out" on a day-two miss is the app's harshest
+   * words spent on its newest member; they are simply at the beginning again.
+   */
+  return streak.missedDates.length > 0 && streak.best > 0 ? 'out' : 'none'
 }
 
 /**

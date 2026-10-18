@@ -388,6 +388,11 @@ const strings = {
     en: 'Connect for a moment to download it. Reading it any time today still counts toward your streak.',
     am: 'ለአፍታ ከኢንተርኔት ጋር ተገናኝ። ዛሬ በማንኛውም ሰዓት ብታነበው ለተከታታይህ ይቆጠራል።',
   },
+  loadFailedTitle: { en: 'Something went wrong here', am: 'እዚህ የሆነ ችግር ተፈጥሯል' },
+  loadFailedBody: {
+    en: 'Your reading and notes are safe on this phone. Try again, and if it keeps happening, restart the app.',
+    am: 'ንባብህና ማስታወሻዎችህ በዚህ ስልክ ላይ ደህና ናቸው። እንደገና ሞክር፤ ከቀጠለ መተግበሪያውን ዳግም አስነሳ።',
+  },
   noContentYet: { en: 'Nothing downloaded yet', am: 'ገና ምንም አልወረደም' },
   noContentYetBody: {
     en: 'This phone has not managed to download the study yet. Check your connection and try again.',
@@ -456,6 +461,11 @@ const strings = {
   batteryHintBody: {
     en: 'Some phones stop apps in the background to save battery. Open Elfegn’s settings and set Battery to “Unrestricted”.',
     am: 'አንዳንድ ስልኮች ባትሪ ለመቆጠብ ከበስተጀርባ ያሉ መተግበሪያዎችን ያቆማሉ። የእልፍኝን ቅንብሮች ከፍተህ ባትሪን “ያልተገደበ” አድርግ።',
+  },
+  focusStuckTitle: { en: 'Your phone is still on silent', am: 'ስልክህ አሁንም ጸጥ ብሏል' },
+  focusStuckBody: {
+    en: 'Elfegn can no longer turn Do Not Disturb off for you. Swipe down from the top of the screen and turn it off from there.',
+    am: 'እልፍኝ “አትረብሽ”ን ከእንግዲህ ሊያጠፋልህ አይችልም። ከማያው አናት ወደ ታች ጎትተህ ከዚያ አጥፋው።',
   },
   focusRestoredTitle: { en: 'Notifications are back', am: 'ማሳወቂያዎች ተመልሰዋል' },
   focusRestored: {
@@ -963,8 +973,8 @@ export const STREAK_COPY: Record<
       sub: 'You missed {missedText}. Your streak waits on hold for as long as your shields can cover every missed day.',
     },
     out: {
-      msg: 'The flame has gone out.',
-      sub: '{missedText} without a devotion. Today is a good day to relight it.',
+      msg: 'Start again today.',
+      sub: '{missedText} without a devotion. Your best was {best} days — one devotion begins the next run.',
     },
   },
   am: {
@@ -985,8 +995,8 @@ export const STREAK_COPY: Record<
       sub: '{missed} ቀን አምልጠዋል። ጋሻዎችህ ያመለጡትን ሁሉ መሸፈን እስከቻሉ ድረስ ተከታታይህ ቆሞ ይጠብቃል።',
     },
     out: {
-      msg: 'ነበልባሉ ጠፍቷል።',
-      sub: '{missed} ቀን ያለ ጥሞና። ዛሬ እንደገና ለማብራት መልካም ቀን ነው።',
+      msg: 'ዛሬ እንደገና ጀምር።',
+      sub: '{missed} ቀን ያለ ጥሞና። ከፍተኛው ተከታታይህ {best} ቀን ነበር — አንድ ጥሞና ቀጣዩን ይጀምራል።',
     },
   },
 }

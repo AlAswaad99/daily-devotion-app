@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as Notifications from 'expo-notifications'
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Stack, router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -18,6 +18,7 @@ import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
 import { capFontScale } from '../src/lib/responsive'
 import { UndoHost } from '../src/components/notes/UndoToast'
 import { FocusGuard } from '../src/components/FocusGuard'
+import { log } from '../src/lib/log'
 import { KeyboardShrink } from '../src/components/KeyboardShrink'
 
 /*
@@ -121,6 +122,60 @@ function SplashOverlay() {
  */
 const SPLASH_MIN_MS = 1100
 
+/** The taps already acted on, so the listener and the cold-start read never route one twice. */
+const handledTaps = new Set<string>()
+
+function routeNotificationTap(response: Notifications.NotificationResponse) {
+  const key = `${response.notification.request.identifier}:${response.notification.date}`
+  if (handledTaps.has(key)) return
+  handledTaps.add(key)
+
+  const kind = response.notification.request.content.data?.kind
+  if (kind === 'repair_available' || kind === 'streak_at_risk' || kind === 'milestone') {
+    router.push('/streak')
+  } else if (kind === 'focus_done') {
+    router.push('/focus')
+  } else {
+    router.push('/')
+  }
+}
+
+/**
+ * What a screen shows when it crashes while rendering, instead of a blank or a red box.
+ *
+ * Exported for expo-router, which renders it in place of the screen. It sits outside the app's
+ * providers, so it cannot know the language and says it in both.
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => {
+    log.error('app', 'a screen crashed', error)
+  }, [error])
+
+  return (
+    <View style={boundary.screen}>
+      <Text style={boundary.title}>Something went wrong here</Text>
+      <Text style={boundary.body}>
+        Your reading and notes are safe on this phone. Try again, and if it keeps happening, restart the app.
+      </Text>
+      <Text style={boundary.title}>እዚህ የሆነ ችግር ተፈጥሯል</Text>
+      <Text style={boundary.body}>
+        ንባብህና ማስታወሻዎችህ በዚህ ስልክ ላይ ደህና ናቸው። እንደገና ሞክር፤ ከቀጠለ መተግበሪያውን ዳግም አስነሳ።
+      </Text>
+      <Pressable accessibilityRole="button" style={boundary.button} onPress={() => void retry()}>
+        <Text style={boundary.buttonText}>Try again · እንደገና ሞክር</Text>
+      </Pressable>
+    </View>
+  )
+}
+
+const boundary = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#0a1005', alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10 },
+  title: { color: '#f4f2e2', fontSize: 18, textAlign: 'center', marginTop: 8 },
+  body: { color: '#b9c7a0', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  button: { marginTop: 22, paddingVertical: 12, paddingHorizontal: 26, borderRadius: 26, backgroundColor: '#2c3d14' },
+  buttonText: { color: '#d5e0b5', fontSize: 14 },
+})
+
 export default function RootLayout() {
   return (
     <ThemeProvider>
@@ -155,15 +210,26 @@ function RootLayoutInner() {
   useEffect(() => {
     if (Platform.OS === 'web') return
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const kind = response.notification.request.content.data?.kind
-      if (kind === 'repair_available' || kind === 'streak_at_risk' || kind === 'milestone') {
-        router.push('/streak')
-      } else {
-        router.push('/')
-      }
+      routeNotificationTap(response)
     })
     return () => subscription.remove()
   }, [])
+
+  /*
+   * A tap that launches the app from nothing arrives before this listener exists, and is only
+   * available afterwards as the "last response". Without reading it, the reminder opens the app
+   * on whatever screen it last showed instead of where the notification pointed. It waits for the
+   * splash so the navigator is there to push onto.
+   */
+  const ready = fontsReady && splashMinElapsed
+  useEffect(() => {
+    if (Platform.OS === 'web' || !ready) return
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) routeNotificationTap(response)
+      })
+      .catch(() => {})
+  }, [ready])
 
   /*
    * Held until the faces are in memory. Ethiopic in the system fallback has visibly

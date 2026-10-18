@@ -17,6 +17,8 @@ interface TemuagnFocusNative {
   end(): void
   /** True when it found the phone still silenced and put it back. */
   repair(): boolean
+  couldNotRestore(): boolean
+  activeDeadline(): number
   pin(): boolean
   unpin(): boolean
 }
@@ -59,3 +61,13 @@ export const repair = (): boolean => native?.repair() ?? false
 export const pin = (): boolean => native?.pin() ?? false
 
 export const unpin = (): boolean => native?.unpin() ?? false
+
+/**
+ * True once, if a session ended while the app could no longer change Do Not Disturb (the member
+ * took the permission away mid-session) and the phone is still silenced. The member has to turn it
+ * off themselves, and the app owes them the sentence that says so.
+ */
+export const couldNotRestore = (): boolean => native?.couldNotRestore() ?? false
+
+/** The moment the running session ends, in epoch milliseconds, or 0 when none is running here. */
+export const activeDeadline = (): number => native?.activeDeadline() ?? 0

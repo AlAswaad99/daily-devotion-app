@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -31,6 +32,11 @@ class TemuagnDeviceModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("TemuagnDevice")
+
+    /** Whether battery saver is on, so looping animation can hold still. */
+    Function("powerSaveMode") {
+      (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
+    }
 
     /* ------------------------------------------------------------------ widget */
 
