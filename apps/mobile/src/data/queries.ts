@@ -18,7 +18,7 @@ export const BOOKS_SQL = `
 /**
  * Opens the days whose date has arrived.
  *
- * Tomorrow's devotion reaches the phone a day early, in full but marked locked, so that a night
+ * The next three days' devotions reach the phone early, in full but marked locked, so that a few nights
  * without a connection does not leave the morning with nothing to read. It stays locked until the
  * phone's own clock (in Addis Ababa time) reaches the date. A row that is only a preview, with no
  * content, is left locked: opening it would show an empty devotion.
@@ -34,7 +34,7 @@ export const UNLOCK_DUE_DAYS_SQL = `
 /**
  * Every visible day with the flags the filters need.
  *
- * A locked day's text is blanked here, not trusted to the screens: tomorrow's content is on the
+ * A locked day's text is blanked here, not trusted to the screens: the coming days' content is on the
  * phone but must not surface through search or through the passage shown under a title.
  */
 export const LIBRARY_DAYS_SQL = `

@@ -75,7 +75,7 @@ export async function ministryToday(): Promise<string | null> {
 }
 
 /**
- * Opens any day whose date has arrived and whose content is already on the phone (tomorrow's, sent
+ * Opens any day whose date has arrived and whose content is already on the phone (the next three days', sent
  * early). Call before reading what "today" shows; it is what makes a night offline harmless.
  */
 export async function unlockDueDays(today: string): Promise<void> {

@@ -108,10 +108,10 @@ select is(
 
 select is(
   (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d
-    where (d ->> 'scheduled_date')::date > ministry_today() + 1
+    where (d ->> 'scheduled_date')::date > ministry_today() + 3
       and (d ->> 'locked')::boolean
       and not (d ? 'purpose_en'))::int,
-  1, 'a day beyond tomorrow carries no content field at all — not even empty');
+  1, 'a day beyond the next three carries no content field at all — not even empty');
 
 select is(
   (select count(*) from jsonb_array_elements(pull_content(null) -> 'days') d

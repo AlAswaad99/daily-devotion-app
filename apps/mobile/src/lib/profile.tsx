@@ -253,8 +253,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
    * which has nothing to show until the server answers, and so retries a few times first.
    */
   /*
-   * Works out what today is, opens any day that has arrived by the calendar (tomorrow's devotion is
-   * on the phone a day early, locked), and only then publishes the date, so the screens that load
+   * Works out what today is, opens any day that has arrived by the calendar (the next three days' devotions
+   * are on the phone early, locked), and only then publishes the date, so the screens that load
    * on a new date find the day already open.
    */
   const settleToday = useCallback(async () => {
