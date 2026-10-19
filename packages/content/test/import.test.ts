@@ -67,11 +67,11 @@ describe('passages', () => {
 describe('issues', () => {
   // The six in CONTENT_ISSUES.md. If this number moves, either the ministry fixed
   // something or the parser regressed — both are worth a failing test.
-  it('reports exactly the six references awaiting a ministry decision', () => {
+  it('reports exactly the five references awaiting a ministry decision', () => {
     const { issues } = prepareAll()
-    expect(issues).toHaveLength(6)
+    expect(issues).toHaveLength(5)
     expect(issues.map((i) => `${i.book}#${i.day}`)).toEqual([
-      'BOOK 01#2', 'BOOK 02#18', 'BOOK 02#27', 'BOOK 02#30', 'BOOK 03#1', 'BOOK 03#8',
+      'BOOK 01#2', 'BOOK 02#27', 'BOOK 02#30', 'BOOK 03#1', 'BOOK 03#8',
     ])
   })
 })

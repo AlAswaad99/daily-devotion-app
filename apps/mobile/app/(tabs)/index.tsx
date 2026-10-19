@@ -83,6 +83,7 @@ export default function Today() {
     language,
     sync,
     unsyncedDays,
+    contentVersion,
   } = useProfile()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -135,9 +136,14 @@ export default function Today() {
   /* A streak on hold can be saved from here, without going to look for how. */
   const rescue = useRestoreFlow({ summary: streak, after: load })
 
+  /*
+   * Also when a sync has refreshed the local data. The date alone is not enough: a phone that
+   * already knew today's date but had no content read nothing at first, and stayed on "nothing
+   * downloaded" after the sync that fixed it until someone pulled to refresh.
+   */
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, contentVersion])
 
   useEffect(() => {
     let cancelled = false

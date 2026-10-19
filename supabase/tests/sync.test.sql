@@ -71,8 +71,8 @@ select is(
        'payload', jsonb_build_object(
          'devotion_day_id', (select id from devotion_days where scheduled_date = ministry_today() - 1),
          'client_completed_at', (ministry_today() - 1)::timestamptz + interval '7 hours'))
-   )) -> 'streak' ->> 'current')::int),
-  3, 'a week offline then reconnecting produces the streak the days were read on');
+   )) -> 'streak' ->> 'run')::int),
+  3, 'a week offline then reconnecting produces the run of days that were read (three, not yet a streak)');
 
 select is(
   (select count(*) from day_completions where method = 'live')::int,
@@ -109,8 +109,8 @@ select is(
        'payload', jsonb_build_object(
          'devotion_day_id', (select id from devotion_days where scheduled_date = ministry_today() - 5),
          'client_completed_at', (ministry_today() - 5)::timestamptz + interval '7 hours'))
-   )) -> 'streak' ->> 'current')::int),
-  3, 'winding the clock back does not extend the streak');
+   )) -> 'streak' ->> 'run')::int),
+  3, 'winding the clock back does not extend the run');
 
 select is(
   (select method::text from day_completions c

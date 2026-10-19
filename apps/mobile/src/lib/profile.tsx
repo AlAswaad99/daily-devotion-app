@@ -63,6 +63,12 @@ interface ProfileValue {
   stuck: number
   /** Whole days the oldest unsent change has been waiting; 0 when nothing is. */
   unsyncedDays: number
+  /**
+   * Goes up whenever the local data has been refreshed (a sync finished, a profile loaded). A screen
+   * that read content earlier reads it again when this changes: the date alone does not say that a
+   * sync has just filled an empty phone.
+   */
+  contentVersion: number
   /** Gives the stuck writes another go and syncs at once. */
   retryStuck: () => Promise<void>
   refresh: () => Promise<void>
@@ -440,6 +446,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       queued,
       stuck,
       unsyncedDays: waitingDays,
+      contentVersion: planVersion,
       retryStuck: async () => {
         await retryStuck()
         await sync({ force: true })
@@ -449,7 +456,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       language,
       t: (key, vars) => translate(key, language, vars),
     }),
-    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, waitingDays, refresh, sync, language],
+    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, waitingDays, planVersion, refresh, sync, language],
   )
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>
