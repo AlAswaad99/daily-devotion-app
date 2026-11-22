@@ -58,3 +58,7 @@ project/compare/ref/
 project/compare/app/
 project/compare/out/
 scripts/.cache/
+
+# JVM crash dumps (the Android build can leave these in the project root)
+hs_err_pid*.log
+replay_pid*.log
