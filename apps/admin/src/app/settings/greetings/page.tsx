@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatEthiopic } from '@abide/domain'
-import { db } from '../../lib/db'
-import { useSession } from '../../lib/session'
-import { RequireAdmin } from '../../components/RequireAdmin'
-import { ConfirmModal } from '../../components/ConfirmModal'
-import { useToast } from '../../components/Toast'
+import { db } from '../../../lib/db'
+import { useSession } from '../../../lib/session'
+import { RequireOwner } from '../../../components/RequireOwner'
+import { ConfirmModal } from '../../../components/ConfirmModal'
+import { useToast } from '../../../components/Toast'
 
 type Part = 'morning' | 'afternoon' | 'evening' | 'night'
 type Lang = 'en' | 'am'
@@ -61,9 +61,9 @@ async function fetchGreetings(): Promise<Greeting[]> {
 
 export default function Greetings() {
   return (
-    <RequireAdmin>
+    <RequireOwner>
       <GreetingsInner />
-    </RequireAdmin>
+    </RequireOwner>
   )
 }
 

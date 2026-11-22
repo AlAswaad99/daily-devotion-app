@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { db } from '../../lib/db'
-import { RequireAdmin } from '../../components/RequireAdmin'
+import { RequireOwner } from '../../components/RequireOwner'
 import { Icon } from '../../components/Icon'
 import { AreaChart, BarsLine, Columns, HBars, Sparkline, SplitBar, SERIES } from '../../components/charts'
 
@@ -91,7 +91,7 @@ function csvRow(values: Array<string | number>): string {
 function analyticsCSV(data: Awaited<ReturnType<typeof fetchAnalytics>>, range: Range): string {
   const { current, dropoff, streaks, membership, optouts, hours, duration } = data
   const lines: string[] = [
-    csvRow([`Temuagn analytics — last ${range} days`]),
+    csvRow([`Elfegn analytics — last ${range} days`]),
     csvRow([`${iso(range - 1)} to ${iso(0)}, generated ${new Date().toISOString()}`]),
     '',
     csvRow(['Daily engagement']),
@@ -186,9 +186,9 @@ async function fetchAnalytics(range: Range) {
 
 export default function Analytics() {
   return (
-    <RequireAdmin>
+    <RequireOwner>
       <AnalyticsInner />
-    </RequireAdmin>
+    </RequireOwner>
   )
 }
 
@@ -272,8 +272,9 @@ function AnalyticsInner() {
   const reflectionBefore = priorCompletions ? (priorReflections / priorCompletions) * 100 : 0
 
   const byBucket = new Map(streaks.map((b) => [b.bucket, Number(b.members)]))
+  // A streak starts at seven straight days, so "past a week" is every streak bucket but the first.
   const pastWeek =
-    (byBucket.get('8-14') ?? 0) + (byBucket.get('15-30') ?? 0) + (byBucket.get('30+') ?? 0)
+    (byBucket.get('7-13') ?? 0) + (byBucket.get('14-29') ?? 0) + (byBucket.get('30-99') ?? 0) + (byBucket.get('100+') ?? 0)
   const streakTotal = streaks.reduce((n, b) => n + Number(b.members), 0)
 
   const best = series.reduce((top, r) => (r.a > top.a ? r : top), { label: '—', a: 0, b: 0 })
@@ -312,7 +313,7 @@ function AnalyticsInner() {
     <>
       <div className="page-head">
         <div>
-          <h1>Analytics</h1>
+          <h1>Insights</h1>
           <p className="page-sub">
             How the ministry is reading. Every figure is a count returned by an
             admin-gated database function &mdash; no reflection text is readable here,
@@ -686,14 +687,16 @@ function AnalyticsInner() {
                 valueWidth={78}
                 barHeight={10}
                 gap={15}
-                rows={['none', '1-3', '4-7', '8-14', '15-30', '30+'].map((bucket) => {
+                rows={['none', 'building', '7-13', '14-29', '30-99', '100+'].map((bucket) => {
                   const value = byBucket.get(bucket) ?? 0
                   const label =
                     bucket === 'none'
                       ? 'None'
-                      : bucket === '30+'
-                        ? '30+ days'
-                        : `${bucket.replace('-', '–')} days`
+                      : bucket === 'building'
+                        ? 'Building (1–6 days)'
+                        : bucket === '100+'
+                          ? '100+ days'
+                          : `${bucket.replace('-', '–')} days`
                   return {
                     label,
                     value,

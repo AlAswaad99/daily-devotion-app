@@ -36,8 +36,8 @@ const ethiopic = Noto_Sans_Ethiopic({
 })
 
 export const metadata: Metadata = {
-  title: 'Temuagn Admin',
-  description: 'Content, scheduling and analytics for the Temuagn devotion app',
+  title: 'Elfegn Admin',
+  description: 'Content, scheduling and analytics for the Elfegn devotion app',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

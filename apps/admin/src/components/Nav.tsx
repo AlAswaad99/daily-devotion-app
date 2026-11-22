@@ -4,44 +4,29 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { db } from '../lib/db'
+import { roleLabel } from '../lib/people'
 import { useSession } from '../lib/session'
 import { Icon, type IconName } from './Icon'
 
 /**
- * Three groups rather than one flat list.
+ * Five pages for every leader, two more for owners.
  *
- * "Monitor" is what you open to find out; "Content" is what you open to change;
- * "People" is everything else. Five undifferentiated links gave no clue which of
- * them answered a given question, and the sixth (Analytics) would have made it
- * worse.
+ * The names are the jobs a leader does, in the order they come up: see how things are (Home), keep the
+ * schedule full (Schedule), write the studies (Studies), look after people (People), and tell them
+ * something (Announcements). Owners also get the numbers (Insights) and the rarely-changed controls
+ * (Settings), which are kept out of a leader's way so there is less to get lost in.
  */
-const GROUPS: Array<{
-  label: string
-  items: Array<{ href: string; label: string; icon: IconName }>
-}> = [
-  {
-    label: 'Monitor',
-    items: [
-      { href: '/', label: 'Overview', icon: 'overview' },
-      { href: '/analytics', label: 'Analytics', icon: 'analytics' },
-    ],
-  },
-  {
-    label: 'Content',
-    items: [
-      { href: '/books', label: 'Library', icon: 'library' },
-      { href: '/schedule', label: 'Schedule', icon: 'schedule' },
-      { href: '/notifications', label: 'Notifications', icon: 'bell' },
-      { href: '/greetings', label: 'Greetings', icon: 'globe' },
-    ],
-  },
-  {
-    label: 'People',
-    items: [
-      { href: '/users', label: 'Members', icon: 'users' },
-      { href: '/onboarding', label: 'Onboarding', icon: 'send' },
-    ],
-  },
+const LEADER_LINKS: Array<{ href: string; label: string; icon: IconName }> = [
+  { href: '/', label: 'Home', icon: 'home' },
+  { href: '/schedule', label: 'Schedule', icon: 'schedule' },
+  { href: '/books', label: 'Studies', icon: 'library' },
+  { href: '/users', label: 'People', icon: 'users' },
+  { href: '/announcements', label: 'Announcements', icon: 'bell' },
+]
+
+const OWNER_LINKS: Array<{ href: string; label: string; icon: IconName }> = [
+  { href: '/insights', label: 'Insights', icon: 'analytics' },
+  { href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
 interface Attention {
@@ -58,7 +43,7 @@ interface Tenancy {
 
 export function Nav() {
   const path = usePathname()
-  const { profile, signOut } = useSession()
+  const { profile, signOut, isOwnerView } = useSession()
   const [attention, setAttention] = useState<Attention>({
     books: 0,
     schedule: 0,
@@ -77,7 +62,7 @@ export function Nav() {
       if (cancelled || !health) return
       const runway = Number(health.runway_days ?? 99)
       setAttention({
-        books: Number(health.incomplete_days ?? 0) + Number(health.awaiting_review ?? 0),
+        books: Number(health.incomplete_days ?? 0),
         schedule: Number(health.unscheduled_days ?? 0) + (runway <= 7 ? 1 : 0),
         scheduleIsCritical: runway <= 3,
       })
@@ -125,7 +110,7 @@ export function Nav() {
           {/* eslint-disable-next-line @next/next/no-img-element -- the favicon itself, at its own public route */}
           <img src="/icon.png" alt="" />
         </div>
-        <div className="brand-name">Temuagn</div>
+        <div className="brand-name">Elfegn</div>
         <div className="brand-tag">Admin</div>
       </div>
 
@@ -136,18 +121,22 @@ export function Nav() {
         </div>
       )}
 
-      {GROUPS.map((group) => (
-        <div className="rail-group" key={group.label}>
-          <div className="rail-label">{group.label}</div>
+      {[
+        { label: null, items: LEADER_LINKS },
+        ...(isOwnerView ? [{ label: 'Owner', items: OWNER_LINKS }] : []),
+      ].map((group) => (
+        <div className="rail-group" key={group.label ?? 'main'}>
+          {group.label && <div className="rail-label">{group.label}</div>}
           {group.items.map((link) => {
             const badge = badgeFor(link.href)
             const tone = link.href === '/schedule' && attention.scheduleIsCritical ? 'crit' : 'warn'
+            const active = link.href === '/' ? path === '/' : path === link.href || path.startsWith(`${link.href}/`)
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 className="rail-link"
-                aria-current={path === link.href ? 'page' : undefined}
+                aria-current={active ? 'page' : undefined}
               >
                 <Icon name={link.icon} />
                 <span>{link.label}</span>
@@ -166,7 +155,7 @@ export function Nav() {
               {profile.display_name}
             </div>
             <div style={{ fontSize: 10.5, color: 'var(--shell-ink-3)' }}>
-              {profile.role === 'admin' ? 'Administrator' : profile.role}
+              {roleLabel(profile.role)}
             </div>
           </div>
           <button onClick={() => void signOut()} title="Sign out" aria-label="Sign out">

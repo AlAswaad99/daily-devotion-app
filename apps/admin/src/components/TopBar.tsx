@@ -17,20 +17,24 @@ import { SearchPalette } from './SearchPalette'
  * the wrong day.
  */
 const CRUMBS: Record<string, { section: string; page: string }> = {
-  '/': { section: 'Monitor', page: 'Overview' },
-  '/analytics': { section: 'Monitor', page: 'Analytics' },
-  '/books': { section: 'Content', page: 'Library' },
-  '/books/import': { section: 'Content', page: 'Import' },
-  '/schedule': { section: 'Content', page: 'Schedule' },
-  '/notifications': { section: 'Content', page: 'Notifications' },
-  '/users': { section: 'People', page: 'Members' },
+  '/': { section: 'Elfegn', page: 'Home' },
+  '/schedule': { section: 'Elfegn', page: 'Schedule' },
+  '/books': { section: 'Elfegn', page: 'Studies' },
+  '/books/import': { section: 'Studies', page: 'Import a study' },
+  '/users': { section: 'Elfegn', page: 'People' },
+  '/announcements': { section: 'Elfegn', page: 'Announcements' },
+  '/insights': { section: 'Owner', page: 'Insights' },
+  '/settings': { section: 'Owner', page: 'Settings' },
+  '/settings/messages': { section: 'Settings', page: 'Automatic messages' },
+  '/settings/greetings': { section: 'Settings', page: 'Greetings' },
 }
 
 function crumbsFor(path: string): { section: string; page: string } {
   if (CRUMBS[path]) return CRUMBS[path]
-  if (path.startsWith('/books/')) return { section: 'Content', page: 'Book' }
-  if (path.startsWith('/days/')) return { section: 'Content', page: 'Day' }
-  return { section: 'Temuagn', page: 'Admin' }
+  if (path.startsWith('/books/')) return { section: 'Studies', page: 'Book' }
+  if (path.startsWith('/days/')) return { section: 'Studies', page: 'Day' }
+  if (path.startsWith('/users/')) return { section: 'People', page: 'Person' }
+  return { section: 'Elfegn', page: 'Admin' }
 }
 
 export function TopBar() {

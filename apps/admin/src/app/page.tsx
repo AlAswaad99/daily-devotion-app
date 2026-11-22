@@ -2,137 +2,123 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { formatEthiopic } from '@abide/domain'
 import { db } from '../lib/db'
 import { RequireAdmin } from '../components/RequireAdmin'
 import { Icon, type IconName } from '../components/Icon'
-import { BarsLine, Columns, HBars, Sparkline, SERIES } from '../components/charts'
+import { prettyDate } from '../lib/dates'
+import { cleanTitle, isIncomplete } from '../lib/rounds'
+import { daysBetween } from '../lib/dates'
+import { ministryDay, readingStatus } from '../lib/people'
 
 interface Health {
   incomplete_days: number
-  awaiting_review: number
-  draft_books: number
-  unscheduled_days: number
   last_scheduled: string | null
   runway_days: number
   members: number
   reference_problems: number
 }
 
+interface DayRow {
+  id: string
+  book_id: string
+  scheduled_date: string
+  kind: string
+  topic_en: string
+  topic_am: string
+  purpose_en: string
+  purpose_am: string
+}
+
 interface Engagement {
   scheduled_date: string
   completions: number
-  reflections_written: number
 }
 
-interface DropOff {
-  book_id: string
-  book_title_en: string
-  day_number: number
-  kind: 'devotion' | 'summary'
-  topic_en: string
-  scheduled_date: string
-  readers: number
-}
-
-interface Bucket {
-  bucket: string
-  members: number
-}
-
-interface Revision {
+interface Member {
   id: string
-  entity_type: string
-  entity_id: string
-  status: string
-  created_at: string
-  author_id: string | null
+  joined_on: string
 }
 
-async function fetchOverview() {
-  const to = new Date().toISOString().slice(0, 10)
-  const from = new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10)
+interface Activity {
+  user_id: string
+  last_completed_at: string | null
+}
 
-  // All of these are counts-only functions. The dashboard has no way to read a
-  // reflection, and these deliberately do not give it one.
-  const [health, engagement, dropoff, streaks, revisions] = await Promise.all([
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+async function fetchHome() {
+  const { data: todayData } = await db.rpc('ministry_today')
+  const today = (todayData as string | null) ?? new Date().toISOString().slice(0, 10)
+
+  // Counts and schedule only. The dashboard has no way to read what a member wrote.
+  const [health, engagement, days, books, members, activity] = await Promise.all([
     db.rpc('content_health'),
-    db.rpc('ministry_engagement', { p_from: from, p_to: to }),
-    db.rpc('ministry_dropoff'),
-    db.rpc('ministry_streaks'),
+    db.rpc('ministry_engagement', { p_from: today, p_to: today }),
     db
-      .from('content_revisions')
-      .select('id, entity_type, entity_id, status, created_at, author_id')
-      .order('created_at', { ascending: false })
-      .limit(5),
+      .from('devotion_days')
+      .select('id, book_id, scheduled_date, kind, topic_en, topic_am, purpose_en, purpose_am')
+      .gte('scheduled_date', today)
+      .lte('scheduled_date', addDays(today, 7))
+      .order('scheduled_date'),
+    db.from('books').select('id, title_en'),
+    db.from('profiles').select('id, joined_on'),
+    db.rpc('admin_member_activity'),
   ])
 
-  const rows = (revisions.data as Revision[] | null) ?? []
-
-  // Resolved with follow-up selects rather than an embed: `content_revisions` has
-  // two foreign keys into `profiles`, so an unqualified join is ambiguous, and the
-  // name of the constraint is not something this page should depend on.
-  const authorIds = [...new Set(rows.map((r) => r.author_id).filter((id): id is string => !!id))]
-  const bookIds = rows.filter((r) => r.entity_type === 'book').map((r) => r.entity_id)
-  const roundIds = rows.filter((r) => r.entity_type === 'round').map((r) => r.entity_id)
-
-  const [authors, books, rounds] = await Promise.all([
-    authorIds.length
-      ? db.from('profiles').select('id, display_name').in('id', authorIds)
-      : Promise.resolve({ data: [] }),
-    bookIds.length
-      ? db.from('books').select('id, title_en').in('id', bookIds)
-      : Promise.resolve({ data: [] }),
-    roundIds.length
-      ? db.from('rounds').select('id, round_code').in('id', roundIds)
-      : Promise.resolve({ data: [] }),
-  ])
-
-  const names = new Map<string, string>()
-  for (const a of (authors.data as Array<{ id: string; display_name: string }> | null) ?? []) {
-    names.set(a.id, a.display_name)
-  }
-  const entities = new Map<string, string>()
-  for (const b of (books.data as Array<{ id: string; title_en: string }> | null) ?? []) {
-    entities.set(b.id, b.title_en || '(untitled book)')
-  }
-  for (const r of (rounds.data as Array<{ id: string; round_code: string }> | null) ?? []) {
-    entities.set(r.id, `Round ${r.round_code}`)
-  }
+  const last = new Map(
+    ((activity.data as Activity[] | null) ?? []).map((row) => [
+      row.user_id,
+      row.last_completed_at ? ministryDay(row.last_completed_at) : null,
+    ]),
+  )
+  const people = (members.data as Member[] | null) ?? []
+  const statuses = people.map((m) => readingStatus(last.get(m.id) ?? null, m.joined_on, today))
 
   return {
+    today,
     health: (health.data as Health[] | null)?.[0] ?? null,
-    engagement: (engagement.data as Engagement[] | null) ?? [],
-    dropoff: (dropoff.data as DropOff[] | null) ?? [],
-    streaks: (streaks.data as Bucket[] | null) ?? [],
-    revisions: rows,
-    names,
-    entities,
+    readToday: Number(((engagement.data as Engagement[] | null) ?? []).find((e) => e.scheduled_date === today)?.completions ?? 0),
+    days: (days.data as DayRow[] | null) ?? [],
+    bookTitle: new Map(((books.data as Array<{ id: string; title_en: string }> | null) ?? []).map((b) => [b.id, cleanTitle(b.title_en)])),
+    members: people.length,
+    regular: statuses.filter((s) => s === 'regular').length,
+    stopped: statuses.filter((s) => s === 'stopped').length,
+    newThisWeek: people.filter((m) => daysBetween(m.joined_on, today) <= 7).length,
   }
 }
 
-export default function Overview() {
+interface Attention {
+  tone: 'crit' | 'warn'
+  icon: IconName
+  title: string
+  sub: string
+  href: string
+  cta: string
+}
+
+/**
+ * Where a leader starts. Not charts: what is happening today, what needs doing, and a few numbers.
+ * Everything that needs an action says what the action is and goes straight to it.
+ */
+export default function Home() {
   return (
     <RequireAdmin>
-      <OverviewInner />
+      <HomeInner />
     </RequireAdmin>
   )
 }
 
-const STATUS_VERB: Record<string, string> = {
-  draft: 'saved a draft of',
-  in_review: 'sent for review',
-  published: 'published',
-  archived: 'archived',
-}
-
-function OverviewInner() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof fetchOverview>> | null>(null)
+function HomeInner() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof fetchHome>> | null>(null)
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const next = await fetchOverview()
+      const next = await fetchHome()
       if (!cancelled) setData(next)
     })()
     return () => {
@@ -141,85 +127,59 @@ function OverviewInner() {
   }, [])
 
   if (!data) return <p className="muted">Loading…</p>
-  const { health, engagement, dropoff, streaks, revisions, names, entities } = data
+  const { today, health, readToday, days, bookTitle, members, regular, stopped, newThisWeek } = data
 
-  const members = Number(health?.members ?? 0)
-  const runway = Number(health?.runway_days ?? 0)
-  const series = engagement.map((row) => ({
-    label: row.scheduled_date.slice(5),
-    a: Number(row.completions),
-    b: Number(row.reflections_written),
-  }))
-  const readToday = series.at(-1)?.a ?? 0
-  const average = series.length ? series.reduce((n, r) => n + r.a, 0) / series.length : 0
-  const change = average > 0 ? ((readToday - average) / average) * 100 : 0
-  const peak = series.reduce((best, r) => (r.a > best.a ? r : best), { label: '—', a: 0, b: 0 })
-  const reflections = series.reduce((n, r) => n + (r.b ?? 0), 0)
-  const completions = series.reduce((n, r) => n + r.a, 0)
-  const onStreak = streaks
-    .filter((b) => b.bucket !== 'none')
-    .reduce((n, b) => n + Number(b.members), 0)
+  const todayDay = days.find((d) => d.scheduled_date === today)
+  const upcoming = days.filter((d) => d.scheduled_date > today)
+  const runway = health?.last_scheduled ? Number(health.runway_days ?? 0) : null
+  const missingText = days.filter((d) => isIncomplete(d)).length
 
-  // Most urgent first: a runway that runs out is the only item here with a
-  // deadline attached, so it leads whenever it is close.
-  const tasks: Array<{
-    tone: 'crit' | 'warn'
-    icon: IconName
-    title: string
-    sub: string
-    href: string
-    cta: string
-  }> = []
-  if (runway <= 7) {
+  // Most urgent first. A schedule about to run out is the only item with a deadline, so it leads.
+  const tasks: Attention[] = []
+  if (health?.last_scheduled === null || runway === null) {
     tasks.push({
-      tone: runway <= 3 ? 'crit' : 'warn',
-      icon: 'schedule',
-      title: `${runway} ${runway === 1 ? 'day' : 'days'} of content left`,
-      sub: health?.last_scheduled
-        ? `Last scheduled ${formatEthiopic(health.last_scheduled, 'en')} · ${health.last_scheduled}`
-        : 'Nothing is scheduled at all',
-      href: '/schedule',
-      cta: 'Schedule',
+      tone: 'crit', icon: 'schedule', title: 'Nothing is scheduled',
+      sub: 'Members will see “nothing scheduled” until a round is added.',
+      href: '/books', cta: 'Add a round',
+    })
+  } else if (runway <= 7) {
+    tasks.push({
+      tone: runway <= 3 ? 'crit' : 'warn', icon: 'schedule',
+      title: runway <= 0 ? 'The schedule has run out' : `The schedule runs out in ${runway} ${runway === 1 ? 'day' : 'days'}`,
+      sub: `The last day is ${prettyDate(health!.last_scheduled!)}. Add the next round so members aren’t left without a devotion.`,
+      href: '/books', cta: 'Add the next round',
     })
   }
-  if (health?.incomplete_days) {
+  if (missingText > 0) {
     tasks.push({
-      tone: 'warn',
-      icon: 'library',
-      title: `${health.incomplete_days} ${health.incomplete_days === 1 ? 'day is' : 'days are'} untranslated`,
-      sub: 'A day with one language missing is invisible to half the ministry',
-      href: '/books',
-      cta: 'Library',
+      tone: 'warn', icon: 'library',
+      title: `${missingText} of the next 8 days ${missingText === 1 ? 'is' : 'are'} missing English or Amharic text`,
+      sub: 'Members will see the gap when the day arrives.',
+      href: '/books', cta: 'Fix in Studies',
     })
   }
-  if (health?.awaiting_review) {
+  if (newThisWeek > 0) {
     tasks.push({
-      tone: 'warn',
-      icon: 'clock',
-      title: `${health.awaiting_review} awaiting review`,
-      sub: 'Review is the step between a typo and everyone reading it',
-      href: '/books',
-      cta: 'Review',
+      tone: 'warn', icon: 'users',
+      title: `${newThisWeek} new ${newThisWeek === 1 ? 'person' : 'people'} this week`,
+      sub: 'Say hello — you can see who joined on the People page.',
+      href: '/users', cta: 'See who joined',
     })
   }
-  if (health?.unscheduled_days) {
+  if (stopped > 0) {
     tasks.push({
-      tone: 'warn',
-      icon: 'schedule',
-      title: `${health.unscheduled_days} ${health.unscheduled_days === 1 ? 'day has' : 'days have'} no date`,
-      sub: 'Written and published, but nobody will ever be shown them',
-      href: '/schedule',
-      cta: 'Schedule',
+      tone: 'warn', icon: 'alert',
+      title: `${stopped} ${stopped === 1 ? 'person hasn’t' : 'people haven’t'} read in 10 days or more`,
+      sub: 'A message or a visit might help.',
+      href: '/users', cta: 'See who',
     })
   }
   if (health?.reference_problems) {
     tasks.push({
-      tone: 'crit',
-      icon: 'book',
-      title: `${health.reference_problems} reference ${health.reference_problems === 1 ? 'problem' : 'problems'}`,
-      sub: 'Written scripture references that parsed to nothing',
-      href: '/books',
-      cta: 'Fix',
+      tone: 'warn', icon: 'alert',
+      title: `${health.reference_problems} ${health.reference_problems === 1 ? 'verse needs' : 'verses need'} a look`,
+      sub: 'A reference couldn’t be read, so it won’t link to the Bible.',
+      href: '/books', cta: 'Fix in Studies',
     })
   }
 
@@ -227,288 +187,112 @@ function OverviewInner() {
     <>
       <div className="page-head">
         <div>
-          <h1>Overview</h1>
-          <p className="page-sub">
-            Everything here is a count. Reflections are readable only by the member who
-            wrote them &mdash; the database enforces that, not this page.
-          </p>
-        </div>
-        <div className="head-actions">
-          <Link href="/analytics" className="button">
-            <Icon name="analytics" size={14} /> Analytics
-          </Link>
-          <Link href="/books" className="button primary">
-            <Icon name="plus" size={14} /> New round
-          </Link>
+          <h1>Home</h1>
+          <p className="page-sub">What’s happening today and what needs you.</p>
         </div>
       </div>
 
-      {runway <= 7 && (
-        <div className={`banner${runway <= 3 ? ' crit' : ''}`} style={{ marginBottom: 14 }}>
-          <span style={{ color: runway <= 3 ? 'var(--crit)' : 'var(--warn)', display: 'flex', flex: 'none' }}>
-            <Icon name="alert" size={17} strokeWidth={1.7} />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: runway <= 3 ? '#7c1d17' : '#5c3d00' }}>
-              {runway <= 0
-                ? 'Content has run out'
-                : `Content runs out in ${runway} ${runway === 1 ? 'day' : 'days'}`}
-            </div>
-            <div style={{ fontSize: 11.5, color: runway <= 3 ? '#8f342c' : '#7a5710' }}>
-              After the last scheduled day, every member opens the app to &ldquo;nothing
-              scheduled&rdquo; on the same morning.
-            </div>
-          </div>
-          <Link href="/schedule" className="button small" style={{ flex: 'none', background: '#fff' }}>
-            Open schedule <Icon name="chevron" size={12} strokeWidth={1.8} />
-          </Link>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <div className="card-head">
+          <h2 className="card-title">Today</h2>
+          <span className="card-note">{prettyDate(today)}</span>
         </div>
-      )}
+        <div className="card-body">
+          {todayDay ? (
+            <div className="spread" style={{ gap: 16 }}>
+              <div>
+                <div className="muted" style={{ fontSize: '.82rem' }}>{bookTitle.get(todayDay.book_id)}</div>
+                <strong style={{ fontSize: '1.05rem' }}>{todayDay.topic_en || '(not written yet)'}</strong>
+                <div className="muted" lang="am">{todayDay.topic_am}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div className="kpi-value">{readToday}<span className="muted" style={{ fontSize: '1rem' }}> of {members}</span></div>
+                <div className="muted" style={{ fontSize: '.82rem' }}>have read it so far</div>
+              </div>
+            </div>
+          ) : (
+            <p className="problem" style={{ margin: 0 }}>
+              Nothing is scheduled for today, so members see “nothing scheduled”.{' '}
+              <Link href="/schedule">Open the schedule</Link>
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section className="card" style={{ marginBottom: 14 }}>
+        <div className="card-head">
+          <h2 className="card-title">Needs you</h2>
+          {tasks.length > 0 && <span className="card-note">{tasks.length}</span>}
+        </div>
+        <div className="card-body">
+          {tasks.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--good)' }}>
+              ✓ All good. The schedule is full and nobody needs a nudge.
+            </p>
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {tasks.map((task) => (
+                <div
+                  key={task.title}
+                  className="card"
+                  style={{
+                    padding: '10px 12px', display: 'flex', gap: 12, alignItems: 'center',
+                    borderColor: task.tone === 'crit' ? 'var(--crit)' : undefined,
+                  }}
+                >
+                  <span style={{ flex: 'none', color: task.tone === 'crit' ? 'var(--crit)' : 'var(--warn)' }}>
+                    <Icon name={task.icon} size={18} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong>{task.title}</strong>
+                    <div className="muted" style={{ fontSize: '.82rem' }}>{task.sub}</div>
+                  </div>
+                  <Link href={task.href} className="button small primary" style={{ flex: 'none' }}>
+                    {task.cta}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       <div className="grid-4" style={{ marginBottom: 14 }}>
-        <div className={`card kpi${runway <= 3 ? ' alert' : runway <= 7 ? ' warn' : ''}`}>
-          <div className="kpi-label">Runway</div>
-          <div className="row" style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            <div className="kpi-value">
-              {runway}
-              <span className="unit"> {runway === 1 ? 'day' : 'days'}</span>
-            </div>
-            {runway <= 7 && (
-              <span className={`pill ${runway <= 3 ? 'crit' : 'in_review'}`}>
-                <Icon name="alert" size={11} strokeWidth={2} /> {runway <= 3 ? 'Critical' : 'Low'}
-              </span>
-            )}
-          </div>
-          <div className="kpi-foot">
-            {health?.last_scheduled
-              ? `Ends ${formatEthiopic(health.last_scheduled, 'en')}`
-              : 'Nothing scheduled'}
-          </div>
-        </div>
-
-        <div className="card kpi">
-          <div className="kpi-label">Read today</div>
-          <div className="row" style={{ alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
-            <div className="kpi-value">{readToday}</div>
-            <Sparkline values={series.map((r) => r.a)} />
-          </div>
-          <div className="kpi-foot">
-            {series.length > 1 && (
-              <span className={`delta ${change > 1 ? 'up' : change < -1 ? 'down' : 'flat'}`}>
-                {change > 1 ? '▲' : change < -1 ? '▼' : '±'} {Math.abs(change).toFixed(1)}%
-              </span>
-            )}{' '}
-            vs. 14-day average of {average.toFixed(1)}
-          </div>
-        </div>
-
-        <div className="card kpi">
-          <div className="kpi-label">Completion rate</div>
-          <div className="row" style={{ alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
-            <div className="kpi-value">
-              {members ? ((readToday / members) * 100).toFixed(1) : '—'}
-              <span className="unit">%</span>
-            </div>
-            <Sparkline values={series.map((r) => (members ? (r.a / members) * 100 : 0))} />
-          </div>
-          <div className="kpi-foot">
-            {readToday} of {members} {members === 1 ? 'member' : 'members'}
-          </div>
-        </div>
-
-        <Link href="/users" className="card kpi metric">
-          <div className="kpi-label">Members on a streak</div>
-          <div className="row" style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            <div className="kpi-value">{onStreak}</div>
-            <span className="metric-go">
-              <Icon name="arrow" size={15} />
-            </span>
-          </div>
-          <div className="kpi-foot">
-            {members ? `${Math.round((onStreak / members) * 100)}% of ${members}` : 'No members yet'}
-          </div>
+        <Link href="/users" className="card kpi">
+          <div className="kpi-label">Members</div>
+          <div className="kpi-value">{members}</div>
         </Link>
-      </div>
-
-      <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1.62fr) minmax(0, 1fr)', marginBottom: 14 }}>
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Read each day</h2>
-            <span className="legend" style={{ marginLeft: 6 }}>
-              <span>
-                <i style={{ background: SERIES[0] }} />
-                Days completed
-              </span>
-              <span>
-                <i style={{ background: SERIES[1] }} />
-                Reflections written
-              </span>
-            </span>
-            <span className="card-note" style={{ marginLeft: 'auto' }}>
-              Last 14 days
-            </span>
-          </div>
-          <div className="card-body" style={{ paddingTop: 10 }}>
-            <BarsLine data={series} />
-            <div
-              className="row"
-              style={{ gap: 20, marginTop: 8, paddingTop: 9, borderTop: '1px solid var(--line)' }}
-            >
-              <div>
-                <div className="eyebrow">Avg / day</div>
-                <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>
-                  {average.toFixed(1)}
-                </div>
-              </div>
-              <div>
-                <div className="eyebrow">Peak</div>
-                <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>
-                  {peak.a}{' '}
-                  <span className="faint" style={{ fontSize: 10.5, fontWeight: 400 }}>
-                    {peak.label}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <div className="eyebrow">Reflection rate</div>
-                <div className="mono" style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>
-                  {completions ? ((reflections / completions) * 100).toFixed(1) : '0.0'}%
-                </div>
-              </div>
-              <Link href="/analytics" style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500 }}>
-                Open analytics →
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* Sized to its contents rather than stretched to match the chart beside it:
-            on a good week this list is one row, and a card padded out with white
-            space reads as something failing to load. */}
-        <section className="card" style={{ display: 'flex', flexDirection: 'column', alignSelf: 'start' }}>
-          <div className="card-head">
-            <h2 className="card-title">Needs you</h2>
-            {tasks.length > 0 && <span className="pill crit">{tasks.length}</span>}
-            <span className="card-note" style={{ marginLeft: 'auto' }}>
-              Most urgent first
-            </span>
-          </div>
-          <div style={{ flex: 1 }}>
-            {tasks.map((task) => (
-              <Link
-                key={task.title}
-                href={task.href}
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  padding: '9px 14px',
-                  borderBottom: '1px solid var(--line)',
-                  color: 'inherit',
-                }}
-              >
-                <span style={{ color: `var(--${task.tone})`, display: 'flex', marginTop: 1, flex: 'none' }}>
-                  <Icon name={task.icon} size={15} strokeWidth={1.6} />
-                </span>
-                <span style={{ minWidth: 0, flex: 1 }}>
-                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
-                    {task.title}
-                  </span>
-                  <span
-                    style={{
-                      display: 'block',
-                      fontSize: 11.5,
-                      color: 'var(--ink-3)',
-                      marginTop: 1,
-                    }}
-                  >
-                    {task.sub}
-                  </span>
-                </span>
-                <span className="button small" style={{ flex: 'none', marginTop: 1 }}>
-                  {task.cta}
-                </span>
-              </Link>
-            ))}
-          </div>
-          <div className="card-foot" style={{ color: 'var(--good)' }}>
-            <Icon name="check" size={13} strokeWidth={2} />
-            {tasks.length === 0
-              ? 'Nothing incomplete, unreviewed or undated.'
-              : 'Everything else is published and dated.'}
-          </div>
-        </section>
-      </div>
-
-      <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1.62fr) minmax(0, 1fr)', marginBottom: 14 }}>
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Drop-off within each book</h2>
-            <span className="card-note">readers per day, published days only</span>
-            <Link href="/analytics" style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500 }}>
-              All books →
-            </Link>
-          </div>
-          <div className="card-body">
-            <DropOffPanels rows={dropoff} members={members} />
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">Streak distribution</h2>
-            <Link href="/users" style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500 }}>
-              Members →
-            </Link>
-          </div>
-          <div className="card-body">
-            <StreakChart buckets={streaks} />
-            <p className="faint" style={{ fontSize: 11, margin: '9px 0 0' }}>
-              Buckets, not people. {onStreak} of {members} have a streak running today.
-            </p>
-          </div>
-        </section>
+        <Link href="/users" className="card kpi">
+          <div className="kpi-label">Reading regularly</div>
+          <div className="kpi-value">{regular}</div>
+          <div className="kpi-foot">{members ? `${Math.round((regular / members) * 100)}% of members` : '—'}</div>
+        </Link>
       </div>
 
       <section className="card">
         <div className="card-head">
-          <h2 className="card-title">Recent changes</h2>
-          <span className="card-note">from the revision log</span>
+          <h2 className="card-title">Coming up</h2>
+          <span className="card-note">the next 7 days</span>
+          <Link href="/schedule" style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 500 }}>
+            Open schedule →
+          </Link>
         </div>
-        {revisions.length === 0 ? (
+        {upcoming.length === 0 ? (
           <div className="card-body">
-            <p className="muted" style={{ margin: 0 }}>
-              Nothing has been changed yet.
-            </p>
+            <p className="muted" style={{ margin: 0 }}>Nothing scheduled in the next 7 days.</p>
           </div>
         ) : (
           <table>
             <tbody>
-              {revisions.map((row) => (
-                <tr key={row.id}>
-                  <td style={{ width: '1%', paddingRight: 0 }}>
-                    <span className="avatar" style={{ width: 24, height: 24, fontSize: 10 }}>
-                      {(names.get(row.author_id ?? '') ?? '?')
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((p) => p[0]?.toUpperCase() ?? '')
-                        .join('')}
-                    </span>
-                  </td>
+              {upcoming.map((day) => (
+                <tr key={day.id}>
+                  <td className="muted" style={{ width: '11rem' }}>{prettyDate(day.scheduled_date)}</td>
                   <td>
-                    <span className="t-strong">{names.get(row.author_id ?? '') ?? 'Someone'}</span>{' '}
-                    <span className="muted">{STATUS_VERB[row.status] ?? 'changed'}</span>{' '}
-                    <span className="t-strong">
-                      {entities.get(row.entity_id) ?? `a ${row.entity_type}`}
-                    </span>
+                    {day.topic_en || '(not written yet)'}
+                    <div className="faint" style={{ fontSize: '.78rem' }}>{bookTitle.get(day.book_id)}</div>
                   </td>
-                  <td className="r mono faint" style={{ fontSize: 11.5, width: '1%', whiteSpace: 'nowrap' }}>
-                    {new Date(row.created_at).toLocaleString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                  <td style={{ textAlign: 'right' }}>
+                    {isIncomplete(day) && <span className="problem" style={{ fontSize: '.78rem' }}>Missing text</span>}
                   </td>
                 </tr>
               ))}
@@ -516,103 +300,6 @@ function OverviewInner() {
           </table>
         )}
       </section>
-    </>
-  )
-}
-
-const BUCKET_ORDER = ['none', '1-3', '4-7', '8-14', '15-30', '30+']
-const BUCKET_LABEL: Record<string, string> = {
-  none: 'None',
-  '1-3': '1–3 days',
-  '4-7': '4–7 days',
-  '8-14': '8–14 days',
-  '15-30': '15–30 days',
-  '30+': '30+ days',
-}
-
-function StreakChart({ buckets }: { buckets: Bucket[] }) {
-  const byBucket = new Map(buckets.map((b) => [b.bucket, Number(b.members)]))
-  const total = buckets.reduce((n, b) => n + Number(b.members), 0)
-
-  if (total === 0) return <p className="muted">No members yet.</p>
-
-  return (
-    <HBars
-      width={336}
-      labelWidth={62}
-      valueWidth={62}
-      rows={BUCKET_ORDER.map((bucket) => {
-        const value = byBucket.get(bucket) ?? 0
-        return {
-          label: BUCKET_LABEL[bucket] ?? bucket,
-          value,
-          display: `${value} · ${Math.round((value / total) * 100)}%`,
-          // "None" is a real answer, not a small one — but it is not an
-          // achievement either, so it stays neutral rather than taking the accent.
-          ...(bucket === 'none' ? { color: '#ccd4dd' } : {}),
-        }
-      })}
-    />
-  )
-}
-
-function DropOffPanels({ rows, members }: { rows: DropOff[]; members: number }) {
-  if (rows.length === 0) return <p className="muted">No published days yet.</p>
-
-  const books = [...new Set(rows.map((r) => r.book_id))].slice(0, 2)
-  const peak = Math.max(members, ...rows.map((r) => Number(r.readers)), 1)
-
-  return (
-    <>
-      <div className="cols" style={{ gridTemplateColumns: `repeat(${books.length}, minmax(0, 1fr))`, gap: 20 }}>
-        {books.map((bookId) => {
-          const days = rows.filter((r) => r.book_id === bookId)
-          const first = Number(days[0]?.readers ?? 0)
-          const last = Number(days.at(-1)?.readers ?? 0)
-          const fell = first > 0 ? Math.round(((first - last) / first) * 100) : 0
-
-          return (
-            <div key={bookId}>
-              <div className="spread" style={{ marginBottom: 7, alignItems: 'flex-start' }}>
-                <div style={{ minWidth: 0, fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
-                  {days[0]?.book_title_en}
-                </div>
-                <div style={{ textAlign: 'right', flex: 'none' }}>
-                  <div className="mono" style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-2)' }}>
-                    {first} → {last}
-                  </div>
-                  {fell > 0 && (
-                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--crit)' }}>
-                      −{fell}% readers
-                    </div>
-                  )}
-                </div>
-              </div>
-              <Columns
-                values={days.map((d) => Number(d.readers))}
-                summaryAt={days.map((d, i) => (d.kind === 'summary' ? i : -1)).filter((i) => i >= 0)}
-                titles={days.map((d) => `Day ${d.day_number}: ${d.topic_en} — ${d.readers} reader(s)`)}
-                max={peak}
-                height={62}
-              />
-              <div className="spread" style={{ marginTop: 3 }}>
-                <span className="mono faint" style={{ fontSize: 10 }}>
-                  Day {days[0]?.day_number ?? 1}
-                </span>
-                <span className="mono faint" style={{ fontSize: 10 }}>
-                  Day {days.at(-1)?.day_number ?? days.length}
-                </span>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      <p className="faint" style={{ fontSize: 11, margin: '11px 0 0', display: 'flex', alignItems: 'center', gap: 6 }}>
-        <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M5 1l4 7H1z" fill="var(--warn)" />
-        </svg>
-        marks a summary day · an empty column means nobody read it
-      </p>
     </>
   )
 }
