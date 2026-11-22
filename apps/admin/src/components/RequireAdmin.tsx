@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
+import { isLeaderRole } from '../lib/people'
 import { useSession } from '../lib/session'
 
 /**
@@ -21,13 +22,13 @@ export function RequireAdmin({ children }: { children: React.ReactNode }) {
   if (loading) return <p className="muted">Loading…</p>
   if (!session) return null
 
-  if (profile && profile.role !== 'admin') {
+  if (profile && !isLeaderRole(profile.role)) {
     return (
       <div className="card">
-        <h2>Not an admin</h2>
+        <h2>This account isn’t a leader</h2>
         <p className="sub">
-          This account can sign in but has no admin role, so the database returns
-          nothing to it. Ask an existing admin to change your role.
+          You can sign in, but only leaders can use this dashboard. Ask an owner to
+          make you a leader.
         </p>
       </div>
     )

@@ -1,0 +1,16 @@
+-- Abide — appoint the first Owner. NOT a migration; run by hand, once, after 20261122000200_owner_role.
+--
+-- Step 1 — see who the admins are (read-only):
+--
+--   select p.id, p.display_name, p.role, u.email, u.phone
+--     from profiles p join auth.users u on u.id = p.id
+--    where p.role::text in ('admin', 'owner')
+--    order by p.display_name;
+--
+-- Step 2 — make yourself Owner, pasting your own id from step 1:
+--
+--   update profiles set role = 'owner' where id = '<your id here>';
+--
+-- Afterwards, appoint a second Owner from the dashboard (Members → their page), so the ministry is
+-- not depending on one person being available. Existing admins stay as they are and are now called
+-- Leaders in the dashboard; nothing about what they can do changes.

@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
 
   const profileRes = await svc(`/rest/v1/profiles?id=eq.${user.id}&select=role`)
   const profiles = await profileRes.json()
-  if (!profiles?.[0] || profiles[0].role !== 'admin') return json({ error: 'admin only' }, 403)
+  if (!profiles?.[0] || !['admin', 'owner'].includes(profiles[0].role)) return json({ error: 'leaders only' }, 403)
 
   const { phone, code } = await req.json().catch(() => ({}))
   if (!phone || !code) return json({ error: 'phone and code are required' }, 400)
