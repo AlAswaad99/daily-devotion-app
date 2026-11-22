@@ -3,10 +3,11 @@
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatRef, parseReferences, validateRef, STUDY_BOOKS } from '@abide/content'
-import { computeExpectedSeconds, formatEthiopic, type ScriptureRef } from '@abide/domain'
+import { computeExpectedSeconds, type ScriptureRef } from '@abide/domain'
 import { db, recordRevision, type ContentStatus } from '../../../lib/db'
 import { useSession } from '../../../lib/session'
 import { RequireAdmin } from '../../../components/RequireAdmin'
+import { prettyDate } from '../../../lib/dates'
 
 interface DayRecord {
   id: string
@@ -51,6 +52,8 @@ function DayEditorInner({ dayId }: { dayId: string }) {
   const [canonicalBook, setCanonicalBook] = useState(1)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [siblings, setSiblings] = useState<Array<{ id: string; day_number: number }>>([])
 
   const load = useCallback(async () => {
     const { data } = await db.from('devotion_days').select('*').eq('id', dayId).maybeSingle()
@@ -65,8 +68,16 @@ function DayEditorInner({ dayId }: { dayId: string }) {
       .maybeSingle()
     const sourceId = (book as { source_id: string } | null)?.source_id
 
+    // The other days of this book, so a translator can step through it without going back.
+    const { data: others } = await db
+      .from('devotion_days')
+      .select('id, day_number')
+      .eq('book_id', row.book_id)
+      .order('day_number')
+
     return {
       row,
+      siblings: (others as Array<{ id: string; day_number: number }> | null) ?? [],
       refs: {
         // The ministry's own text, not our parse of it — a reference we could not
         // read is absent from the parsed arrays and would otherwise be invisible
@@ -88,6 +99,8 @@ function DayEditorInner({ dayId }: { dayId: string }) {
       setDraft(loaded.row)
       setRefs(loaded.refs)
       setCanonicalBook(loaded.canonicalBook)
+      setSiblings(loaded.siblings)
+      setDirty(false)
     })()
     return () => {
       cancelled = true
@@ -117,11 +130,17 @@ function DayEditorInner({ dayId }: { dayId: string }) {
     return { passage, key: check(refs.key, chapter), cross: check(refs.cross, chapter) }
   }, [refs, canonicalBook])
 
-  const set = (field: keyof DayRecord, value: string) =>
+  const set = (field: keyof DayRecord, value: string) => {
+    setDirty(true)
     setDraft((d) => ({ ...d, [field]: value }))
+  }
+  const setRef = (field: 'passage' | 'key' | 'cross', value: string) => {
+    setDirty(true)
+    setRefs((r) => ({ ...r, [field]: value }))
+  }
 
-  const save = async () => {
-    if (!day || !profile) return
+  const save = async (): Promise<boolean> => {
+    if (!day || !profile) return false
     setSaving(true)
 
     // Recomputed from the English text unless an admin has pinned it by hand.
@@ -152,6 +171,7 @@ function DayEditorInner({ dayId }: { dayId: string }) {
 
     setSaving(false)
     if (!error) {
+      setDirty(false)
       setSaved(true)
       await recordRevision({
         churchId: day.church_id,
@@ -165,9 +185,20 @@ function DayEditorInner({ dayId }: { dayId: string }) {
       // flow is what makes meaning-changes unlikely.
       setTimeout(() => setSaved(false), 2500)
     }
+    return !error
+  }
+
+  /** Step to another day of the book, saving what is on screen first so nothing is lost. */
+  const goTo = async (id: string) => {
+    if (dirty && !(await save())) return
+    router.push(`/days/${id}`)
   }
 
   if (!day) return <p className="muted">Loading…</p>
+
+  const at = siblings.findIndex((d) => d.id === day.id)
+  const previous = at > 0 ? siblings[at - 1] : undefined
+  const next = at >= 0 ? siblings[at + 1] : undefined
 
   return (
     <>
@@ -175,17 +206,21 @@ function DayEditorInner({ dayId }: { dayId: string }) {
         <div>
           <h2>
             Day {day.day_number}
-            {day.kind === 'summary' && ' · summary'}
+            {day.kind === 'summary' && ' · closing questions'}
           </h2>
           <p className="sub">
-            {day.scheduled_date
-              ? `${formatEthiopic(day.scheduled_date, 'en')} · ${day.scheduled_date}`
-              : 'Not scheduled yet'}
-            {' · '}
-            <span className={`pill ${day.status}`}>{day.status}</span>
+            {day.scheduled_date ? prettyDate(day.scheduled_date) : 'Not in the schedule yet'}
           </p>
         </div>
-        <button onClick={() => router.push(`/books/${day.book_id}`)}>← Back to book</button>
+        <div className="row">
+          <button disabled={!previous || saving} onClick={() => previous && void goTo(previous.id)}>
+            ← Previous day
+          </button>
+          <button disabled={!next || saving} onClick={() => next && void goTo(next.id)}>
+            Next day →
+          </button>
+          <button onClick={() => router.push(`/books/${day.book_id}`)}>Back to book</button>
+        </div>
       </div>
 
       <div className="stack">
@@ -216,19 +251,19 @@ function DayEditorInner({ dayId }: { dayId: string }) {
         <RefField
           label="Passage"
           value={refs.passage}
-          onChange={(v) => setRefs((r) => ({ ...r, passage: v }))}
+          onChange={(v) => setRef('passage', v)}
           result={checked.passage}
         />
         <RefField
           label="Key verses"
           value={refs.key}
-          onChange={(v) => setRefs((r) => ({ ...r, key: v }))}
+          onChange={(v) => setRef('key', v)}
           result={checked.key}
         />
         <RefField
-          label="Cross references"
+          label="Related verses"
           value={refs.cross}
-          onChange={(v) => setRefs((r) => ({ ...r, cross: v }))}
+          onChange={(v) => setRef('cross', v)}
           result={checked.cross}
         />
 
@@ -290,19 +325,19 @@ function RefField({
       <div className="spread" style={{ marginBottom: '.5rem' }}>
         <strong>{label}</strong>
         <span className="muted" style={{ fontSize: '.78rem' }}>
-          As the ministry writes it — Ethiopic or ASCII separators both work
+          Type the verses the way you normally write them, like Romans 8:1-4
         </span>
       </div>
       <input value={value} onChange={(e) => onChange(e.target.value)} />
 
       {result.refs.length > 0 && (
-        <p className="muted" style={{ marginBottom: 0 }}>
-          Reads as: {result.refs.map((r) => formatRef(r, 'en')).join(' · ')}
+        <p style={{ margin: '.4rem 0 0', color: 'var(--good)' }}>
+          ✓ {result.refs.map((r) => formatRef(r, 'en')).join(' · ')}
         </p>
       )}
       {result.problems.map((problem, i) => (
         <p key={i} className="problem" style={{ margin: '.25rem 0 0' }}>
-          {problem}
+          ⚠ {problem}
         </p>
       ))}
     </div>

@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ethiopicMonthDays, formatEthiopic, monthName, PAGUME, toEthiopic } from '@abide/domain'
+import { ethiopicMonthDays, monthName, PAGUME, toEthiopic } from '@abide/domain'
 import { db } from '../../lib/db'
+import { useSession } from '../../lib/session'
 import { RequireAdmin } from '../../components/RequireAdmin'
+import { ConfirmModal } from '../../components/ConfirmModal'
+import { Modal } from '../../components/Modal'
 import { Icon } from '../../components/Icon'
 import { DayDrawer, type DrawerTarget } from '../../components/DayDrawer'
+import { useToast } from '../../components/Toast'
 import { roundHex } from '../../lib/round-colours'
+import { daysBetween, prettyDate, relativeDay } from '../../lib/dates'
+import { moveRound, roundName, roundState, setRoundTiming, unscheduleRound } from '../../lib/rounds'
 
 interface ScheduledDay {
   id: string
@@ -16,34 +22,40 @@ interface ScheduledDay {
   kind: 'devotion' | 'summary'
   topic_en: string
   scheduled_date: string | null
-  status: string
 }
 
 interface BookMeta {
   id: string
   title_en: string
-  status: string
-  sequence: number
   round_id: string
+  status: string
 }
 
 interface RoundMeta {
   id: string
-  phase_code: string
+  church_id: string
   round_code: string
+  run_number: number
   colour: string
-  status: string
+  status: 'draft' | 'published' | 'archived'
+  queue_position: number | null
+  gap_days: number
+  start_not_before: string | null
 }
 
 async function fetchSchedule() {
   const [{ data: rows }, { data: bookRows }, { data: today }, { data: roundRows }] = await Promise.all([
     db
       .from('devotion_days')
-      .select('id, book_id, day_number, kind, topic_en, scheduled_date, status')
+      .select('id, book_id, day_number, kind, topic_en, scheduled_date')
+      .not('scheduled_date', 'is', null)
       .order('scheduled_date'),
-    db.from('books').select('id, title_en, status, sequence, round_id').order('sequence'),
+    db.from('books').select('id, title_en, round_id, status').order('sequence'),
     db.rpc('ministry_today'),
-    db.from('rounds').select('id, phase_code, round_code, colour, status').order('round_code'),
+    db
+      .from('rounds')
+      .select('id, church_id, round_code, run_number, colour, status, queue_position, gap_days, start_not_before')
+      .order('round_code'),
   ])
 
   return {
@@ -58,14 +70,11 @@ const WEEKDAY = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const weekdayOf = (iso: string) => WEEKDAY[new Date(`${iso}T00:00:00Z`).getUTCDay()] ?? ''
 
 /**
- * Two questions, one screen.
+ * The schedule is a queue of rounds.
  *
- * "Are we covered?" is answered by the runway strip: every scheduled day of the
- * round as one cell, read left to right, so an approaching end or an unpublished
- * stretch is visible without counting anything.
- *
- * "What about this particular day?" is answered by the month grid beneath, in the
- * Ethiopian calendar with the Gregorian date on every cell.
+ * Each round's days are dated back to back, starting the day after the round before it, and the
+ * dates are worked out for you — move a round, take one out, or leave a break, and everything after
+ * it adjusts. Add rounds from Studies. Below the queue, the calendar shows what each date holds.
  */
 export default function Schedule() {
   return (
@@ -76,9 +85,16 @@ export default function Schedule() {
 }
 
 function ScheduleInner() {
+  const { profile } = useSession()
+  const { push } = useToast()
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchSchedule>> | null>(null)
   const [month, setMonth] = useState<{ year: number; month: number } | null>(null)
   const [preview, setPreview] = useState<DrawerTarget | null>(null)
+  const [removing, setRemoving] = useState<RoundMeta | null>(null)
+  const [timing, setTiming] = useState<RoundMeta | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const refresh = useCallback(async () => setData(await fetchSchedule()), [])
 
   useEffect(() => {
     let cancelled = false
@@ -100,7 +116,7 @@ function ScheduleInner() {
     return map
   }, [data])
 
-  if (!data || !month) return <p className="muted">Loading…</p>
+  if (!data || !month || !profile) return <p className="muted">Loading…</p>
 
   const { days, books, today, rounds } = data
   const bookById = new Map(books.map((b) => [b.id, b]))
@@ -109,19 +125,47 @@ function ScheduleInner() {
     const book = bookById.get(bookId)
     return book ? roundById.get(book.round_id) : undefined
   }
-  const roundName = (r: RoundMeta | undefined) =>
-    r ? `Phase ${r.phase_code} · Round ${r.round_code}` : undefined
-  const scheduled = days
-    .filter((d) => d.scheduled_date)
-    .sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!))
-  const unscheduled = days.filter((d) => !d.scheduled_date)
 
-  const first = scheduled[0]?.scheduled_date ?? null
-  const last = scheduled.at(-1)?.scheduled_date ?? null
-  const runwayDays = last
-    ? Math.round((Date.parse(`${last}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
-    : 0
-  const past = scheduled.filter((d) => d.scheduled_date! < today).length
+  // Per round: its books, first and last date.
+  const spans = new Map<string, { first: string; last: string }>()
+  for (const day of days) {
+    const round = roundOfBook(day.book_id)
+    if (!round || !day.scheduled_date) continue
+    const span = spans.get(round.id)
+    if (!span) spans.set(round.id, { first: day.scheduled_date, last: day.scheduled_date })
+    else {
+      if (day.scheduled_date < span.first) span.first = day.scheduled_date
+      if (day.scheduled_date > span.last) span.last = day.scheduled_date
+    }
+  }
+  const nameOf = (round: RoundMeta) =>
+    roundName(round, books.filter((b) => b.round_id === round.id && b.status !== 'archived').map((b) => b.title_en))
+
+  const inSchedule = rounds
+    .filter((r) => r.status === 'published' && spans.has(r.id))
+    .map((r) => ({ round: r, span: spans.get(r.id)!, state: roundState({ status: r.status, queue_position: r.queue_position, lastDate: spans.get(r.id)!.last }, today) }))
+    .sort((a, b) => a.span.first.localeCompare(b.span.first))
+  const coming = inSchedule.filter((r) => r.state === 'scheduled')
+
+  const lastDay = days.at(-1)?.scheduled_date ?? null
+  const daysLeft = lastDay ? Math.max(0, daysBetween(today, lastDay)) : 0
+  const queued = coming.filter((r) => r.round.queue_position !== null)
+  // A round whose first day is within the early-arrival window is already reaching members.
+  const isStarted = (first: string) => first <= addDays(today, 3)
+
+  const act = async (work: () => Promise<string | null>, success: string) => {
+    setBusy(true)
+    const message = await work()
+    if (message) {
+      setBusy(false)
+      push('error', message)
+      return
+    }
+    push('success', success)
+    // Stay busy until the page shows the result, so nobody clicks again on the old order.
+    await refresh()
+    setBusy(false)
+  }
 
   const monthCells = ethiopicMonthDays(month.year, month.month)
   const goMonth = (delta: -1 | 1) =>
@@ -139,347 +183,296 @@ function ScheduleInner() {
         <div>
           <h1>Schedule</h1>
           <p className="page-sub">
-            The Ethiopian calendar with the Gregorian date on every cell. Days run every
-            day including Sundays; a gap between books is simply a date with nothing on it.
+            Rounds run one after another, one day each, including Sundays. Dates are worked out for
+            you — add or take out a round and the rest move to fit.
           </p>
         </div>
         <div className="head-actions">
           <Link href="/books" className="button">
-            <Icon name="library" size={14} /> Library
+            <Icon name="library" size={14} /> Studies
           </Link>
         </div>
       </div>
 
       <section className="card" style={{ marginBottom: 14 }}>
         <div className="card-head">
-          <h2 className="card-title">Runway</h2>
-          <span className="card-note">every dated day, left to right</span>
-          {runwayDays <= 7 && (
-            <span className={`pill ${runwayDays <= 3 ? 'crit' : 'in_review'}`} style={{ marginLeft: 'auto' }}>
-              <Icon name="alert" size={11} strokeWidth={2} /> {runwayDays}{' '}
-              {runwayDays === 1 ? 'day' : 'days'} left
+          <h2 className="card-title">Coming up</h2>
+          {lastDay && daysLeft <= 7 && (
+            <span className={`pill ${daysLeft <= 3 ? 'crit' : 'in_review'}`} style={{ marginLeft: 'auto' }}>
+              <Icon name="alert" size={11} strokeWidth={2} /> {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left
             </span>
           )}
         </div>
         <div className="card-body">
-          <div className="grid-4" style={{ marginBottom: 14 }}>
-            <Stat
-              label="Days left"
-              value={runwayDays}
-              foot={last ? `Ends ${formatEthiopic(last, 'en')}` : 'Nothing scheduled'}
-              tone={runwayDays <= 3 ? 'crit' : runwayDays <= 7 ? 'warn' : undefined}
-            />
-            <Stat
-              label="Days behind"
-              value={past}
-              foot={first ? `From ${formatEthiopic(first, 'en')}` : '—'}
-            />
-            <Stat label="Dated" value={scheduled.length} foot={`of ${days.length} days written`} />
-            <Stat
-              label="Undated"
-              value={unscheduled.length}
-              foot={unscheduled.length ? 'Written, but invisible to members' : 'Everything has a date'}
-              tone={unscheduled.length > 0 ? 'warn' : undefined}
-            />
-          </div>
+          <p style={{ margin: '0 0 12px' }}>
+            {lastDay ? (
+              <>
+                The schedule runs until <strong>{prettyDate(lastDay)}</strong> — {daysLeft}{' '}
+                {daysLeft === 1 ? 'day' : 'days'} from now.
+              </>
+            ) : (
+              'Nothing is scheduled yet.'
+            )}{' '}
+            {(!lastDay || daysLeft <= 14) && (
+              <Link href="/books">Add the next round from Studies →</Link>
+            )}
+          </p>
 
-          {scheduled.length === 0 ? (
+          {coming.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
-              Nothing is scheduled yet.
+              Nothing is coming up. Members see “nothing scheduled” until a round is added.
             </p>
           ) : (
-            <>
-              <div className="runway">
-                {scheduled.map((day) => {
-                  const book = bookById.get(day.book_id)
-                  const state =
-                    book?.status !== 'published'
-                      ? 'unpublished'
-                      : day.scheduled_date === today
-                        ? 'today'
-                        : day.scheduled_date! < today
-                          ? 'past'
-                          : 'future'
-                  return (
-                    <span
-                      key={day.id}
-                      className={state}
-                      title={`${formatEthiopic(day.scheduled_date!, 'en')} · ${day.scheduled_date} — ${day.topic_en || `Day ${day.day_number}`}`}
-                    />
-                  )
-                })}
-              </div>
-              <div className="spread" style={{ marginTop: 6 }}>
-                <span className="mono faint" style={{ fontSize: 10.5 }}>
-                  {first && `${formatEthiopic(first, 'en')} · ${first}`}
-                </span>
-                <span className="mono faint" style={{ fontSize: 10.5 }}>
-                  {last && `${formatEthiopic(last, 'en')} · ${last}`}
-                </span>
-              </div>
-              <div className="legend" style={{ marginTop: 11, paddingTop: 11, borderTop: '1px solid var(--line)' }}>
-                <span>
-                  <i style={{ background: '#d9a086' }} />
-                  Read and gone
-                </span>
-                <span>
-                  <i style={{ background: 'var(--ink)' }} />
-                  Today
-                </span>
-                <span>
-                  <i style={{ background: 'transparent', border: '1.5px solid var(--accent)' }} />
-                  Still to come
-                </span>
-                <span>
-                  <i style={{ background: 'var(--warn)', opacity: 0.55 }} />
-                  Book not published
-                </span>
-                {last && runwayDays <= 7 && (
-                  <span style={{ marginLeft: 'auto', color: 'var(--crit)' }}>
-                    After {formatEthiopic(last, 'en')} the app shows &ldquo;nothing scheduled&rdquo;.
-                  </span>
-                )}
-              </div>
-            </>
+            <div className="stack" style={{ gap: 8 }}>
+              {coming.map(({ round, span }) => {
+                const started = isStarted(span.first)
+                const position = round.queue_position
+                const canMove = position !== null && !started
+                return (
+                  <div
+                    key={round.id}
+                    className="card"
+                    style={{ padding: '10px 12px', display: 'flex', gap: 12, alignItems: 'center' }}
+                  >
+                    <span className="round-chip" style={{ background: roundHex(round.colour) }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong>{nameOf(round)}</strong>
+                      <div className="muted" style={{ fontSize: '.82rem' }}>
+                        {prettyDate(span.first)} to {prettyDate(span.last)} ·{' '}
+                        {started ? 'running now' : `starts ${relativeDay(span.first, today)}`}
+                        {round.gap_days > 0 && ` · ${round.gap_days}-day break before`}
+                      </div>
+                    </div>
+                    <div className="row">
+                      <button
+                        className="small"
+                        aria-label="Move earlier"
+                        disabled={busy || !canMove || position === null || position <= 1 || !queued.some((q) => q.round.queue_position === position - 1 && !isStarted(q.span.first))}
+                        onClick={() => void act(() => moveRound(round.id, position! - 1), `${nameOf(round)} moved earlier.`)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        className="small"
+                        aria-label="Move later"
+                        disabled={busy || !canMove || !queued.some((q) => q.round.queue_position === position! + 1)}
+                        onClick={() => void act(() => moveRound(round.id, position! + 1), `${nameOf(round)} moved later.`)}
+                      >
+                        ↓
+                      </button>
+                      {!started && position !== null && (
+                        <>
+                          <button className="small" disabled={busy} onClick={() => setTiming(round)}>
+                            Timing
+                          </button>
+                          <button className="small" disabled={busy} onClick={() => setRemoving(round)}>
+                            Take out
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       </section>
 
-      <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) 264px' }}>
-        <section className="card">
-          <div className="card-head">
-            <button className="small" onClick={() => goMonth(-1)} aria-label="Earlier month">
-              <span style={{ transform: 'scaleX(-1)', display: 'flex' }}>
-                <Icon name="chevron" size={12} strokeWidth={2} />
-              </span>
-            </button>
-            <h2 className="card-title" style={{ margin: '0 2px' }}>
-              {monthName(month.month, 'en')} {month.year}{' '}
-              <span lang="am" className="faint" style={{ fontWeight: 400 }}>
-                {monthName(month.month, 'am')}
-              </span>
-            </h2>
-            <button className="small" onClick={() => goMonth(1)} aria-label="Later month">
+      <section className="card">
+        <div className="card-head">
+          <button className="small" onClick={() => goMonth(-1)} aria-label="Earlier month">
+            <span style={{ transform: 'scaleX(-1)', display: 'flex' }}>
               <Icon name="chevron" size={12} strokeWidth={2} />
-            </button>
-            <span className="card-note" style={{ marginLeft: 6 }}>
-              {monthCells.length} days
             </span>
-            <button
-              className="small"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => {
-                const ec = toEthiopic(today)
-                setMonth({ year: ec.year, month: ec.month })
-              }}
-            >
-              Jump to today
-            </button>
-          </div>
-          <div className="card-body">
-            <div className="cal-grid">
-              {monthCells.map((cell) => {
-                const day = byDate.get(cell.iso)
-                const book = day ? bookById.get(day.book_id) : undefined
-                const round = day ? roundOfBook(day.book_id) : undefined
-                const classes = [
-                  'cal-cell',
-                  round ? 'has-stripe' : '',
-                  !day ? 'is-empty' : '',
-                  cell.iso === today ? 'is-today' : '',
-                  day && cell.iso < today ? 'is-past' : '',
-                  day && book?.status !== 'published' ? 'is-unpublished' : '',
-                  preview?.iso === cell.iso ? 'is-selected' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')
+          </button>
+          <h2 className="card-title" style={{ margin: '0 2px' }}>
+            {monthName(month.month, 'en')} {month.year}{' '}
+            <span lang="am" className="faint" style={{ fontWeight: 400 }}>
+              {monthName(month.month, 'am')}
+            </span>
+          </h2>
+          <button className="small" onClick={() => goMonth(1)} aria-label="Later month">
+            <Icon name="chevron" size={12} strokeWidth={2} />
+          </button>
+          <button
+            className="small"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => {
+              const ec = toEthiopic(today)
+              setMonth({ year: ec.year, month: ec.month })
+            }}
+          >
+            Jump to today
+          </button>
+        </div>
+        <div className="card-body">
+          <div className="cal-grid">
+            {monthCells.map((cell) => {
+              const day = byDate.get(cell.iso)
+              const book = day ? bookById.get(day.book_id) : undefined
+              const round = day ? roundOfBook(day.book_id) : undefined
+              const classes = [
+                'cal-cell',
+                round ? 'has-stripe' : '',
+                !day ? 'is-empty' : '',
+                cell.iso === today ? 'is-today' : '',
+                day && cell.iso < today ? 'is-past' : '',
+                preview?.iso === cell.iso ? 'is-selected' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')
 
-                // The whole cell opens the preview — including empty dates, where
-                // "nothing is scheduled here" is itself the answer an admin wants.
-                return (
-                  <button
-                    key={cell.iso}
-                    type="button"
-                    className={classes}
-                    onClick={() =>
-                      setPreview({
-                        iso: cell.iso,
-                        dayId: day?.id ?? null,
-                        bookTitle: book?.title_en,
-                        roundLabel: roundName(round),
-                        roundColour: round?.colour,
-                      })
-                    }
-                  >
-                    {round && (
-                      <span className="cal-stripe" style={{ background: roundHex(round.colour) }} />
-                    )}
-                    <div className="cal-top">
-                      <span className="cal-num">{cell.ethiopicDay}</span>
-                      <span className="cal-greg">
-                        {weekdayOf(cell.iso)} {cell.iso.slice(5)}
-                      </span>
-                    </div>
-
-                    {cell.iso === today && (
-                      <span className="eyebrow" style={{ color: 'var(--accent)' }}>
-                        Today
-                      </span>
-                    )}
-
-                    {day ? (
-                      <>
-                        <span className="cal-title">
-                          {day.kind === 'summary' ? '★ ' : ''}
-                          {day.topic_en || `Day ${day.day_number}`}
-                        </span>
-                        <span className="cal-book">{book?.title_en}</span>
-                        {book?.status !== 'published' && (
-                          <span className={`pill ${book?.status}`}>{book?.status}</span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="faint" style={{ fontSize: 11, margin: 'auto 0' }}>
-                        No devotion
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-            {/* Only the rounds this month actually contains: a legend listing every
-                round in the ministry would be mostly colours you cannot see. */}
-            {(() => {
-              const present = new Map<string, RoundMeta>()
-              for (const cell of monthCells) {
-                const day = byDate.get(cell.iso)
-                const round = day ? roundOfBook(day.book_id) : undefined
-                if (round) present.set(round.id, round)
-              }
-              if (present.size === 0) return null
+              // The whole cell opens the preview — including empty dates, where "nothing is
+              // scheduled here" is itself the answer a leader wants.
               return (
-                <div
-                  className="cal-legend"
-                  style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}
+                <button
+                  key={cell.iso}
+                  type="button"
+                  className={classes}
+                  onClick={() =>
+                    setPreview({
+                      iso: cell.iso,
+                      dayId: day?.id ?? null,
+                      bookTitle: book?.title_en,
+                      roundLabel: round ? nameOf(round) : undefined,
+                      roundColour: round?.colour,
+                    })
+                  }
                 >
-                  {[...present.values()].map((r) => (
-                    <span className="key" key={r.id}>
-                      <i style={{ background: roundHex(r.colour) }} />
-                      {roundName(r)}
+                  {round && <span className="cal-stripe" style={{ background: roundHex(round.colour) }} />}
+                  <div className="cal-top">
+                    <span className="cal-num">{cell.ethiopicDay}</span>
+                    <span className="cal-greg">
+                      {weekdayOf(cell.iso)} {cell.iso.slice(5)}
                     </span>
-                  ))}
-                  <span className="faint" style={{ marginLeft: 'auto' }}>
-                    Colour is set on the round, in the library.
-                  </span>
-                </div>
-              )
-            })()}
+                  </div>
 
-            <p className="faint" style={{ fontSize: 11, margin: '12px 0 0' }}>
-              Ethiopian months are exactly thirty days, so the grid is six by five &mdash; there
-              are no ragged week edges to read past. Pagume, the thirteenth month, is five or six
-              days and gets its own short row. Click any date to preview it.
-            </p>
-          </div>
-        </section>
-
-        <section className="card" style={{ alignSelf: 'start' }}>
-          <div className="card-head">
-            <h2 className="card-title">Undated days</h2>
-            <span
-              className={`pill ${unscheduled.length ? 'in_review' : 'published'}`}
-              style={{ marginLeft: 'auto' }}
-            >
-              {unscheduled.length}
-            </span>
-          </div>
-          <div className="card-body" style={{ padding: '11px 12px' }}>
-            {unscheduled.length === 0 ? (
-              <p className="faint" style={{ fontSize: 11.5, margin: 0 }}>
-                Every written day has a date. Nothing is sitting invisible.
-              </p>
-            ) : (
-              <>
-                <p className="faint" style={{ fontSize: 11.5, margin: '0 0 10px' }}>
-                  Written but never shown to anyone. Give each one a date from its book&rsquo;s page.
-                </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {unscheduled.slice(0, 6).map((day) => (
-                    <Link
-                      key={day.id}
-                      href={`/days/${day.id}`}
-                      style={{
-                        border: '1px solid var(--line)',
-                        borderRadius: 7,
-                        padding: '7px 9px',
-                        background: 'var(--surface-2)',
-                        display: 'flex',
-                        gap: 8,
-                        alignItems: 'flex-start',
-                        color: 'inherit',
-                      }}
-                    >
-                      <span className="mono faint" style={{ fontSize: 11, marginTop: 1 }}>
-                        {day.day_number}
-                      </span>
-                      <span style={{ minWidth: 0 }}>
-                        <span
-                          style={{
-                            display: 'block',
-                            fontSize: 11.5,
-                            fontWeight: 500,
-                            color: 'var(--ink-2)',
-                            lineHeight: 1.35,
-                          }}
-                        >
-                          {day.topic_en || `Day ${day.day_number}`}
-                        </span>
-                        <span style={{ display: 'block', fontSize: 10.5, color: 'var(--ink-4)' }}>
-                          {bookById.get(day.book_id)?.title_en}
-                        </span>
-                      </span>
-                    </Link>
-                  ))}
-                  {unscheduled.length > 6 && (
-                    <div className="faint" style={{ fontSize: 11, textAlign: 'center', padding: '6px 0' }}>
-                      + {unscheduled.length - 6} more
-                    </div>
+                  {cell.iso === today && (
+                    <span className="eyebrow" style={{ color: 'var(--accent)' }}>
+                      Today
+                    </span>
                   )}
-                </div>
-              </>
-            )}
+
+                  {day ? (
+                    <>
+                      <span className="cal-title">
+                        {day.kind === 'summary' ? '★ ' : ''}
+                        {day.topic_en || `Day ${day.day_number}`}
+                      </span>
+                      <span className="cal-book">{book?.title_en}</span>
+                    </>
+                  ) : (
+                    <span className="faint" style={{ fontSize: 11, margin: 'auto 0' }}>
+                      Nothing today
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
-        </section>
-      </div>
+          <p className="faint" style={{ fontSize: 11, margin: '12px 0 0' }}>
+            Tap any date to see what members read that day. Each round has its own colour down the
+            side of its days; change it from Studies.
+          </p>
+        </div>
+      </section>
 
       {preview && <DayDrawer target={preview} onClose={() => setPreview(null)} />}
+
+      {removing && (
+        <ConfirmModal
+          title="Take out of the schedule"
+          body={
+            <>
+              {nameOf(removing)} goes back to “Being prepared” and its days lose their dates. Rounds
+              after it move up to fill the gap.
+            </>
+          }
+          confirmLabel="Take out"
+          onCancel={() => setRemoving(null)}
+          onConfirm={async () => {
+            const message = await unscheduleRound(removing, profile.id)
+            if (message) return message
+            setRemoving(null)
+            push('success', `${nameOf(removing)} is back under “Being prepared”.`)
+            await refresh()
+            return null
+          }}
+        />
+      )}
+
+      {timing && (
+        <TimingModal
+          round={timing}
+          today={today}
+          onCancel={() => setTiming(null)}
+          onSave={async (gap, notBefore) => {
+            const message = await setRoundTiming(timing.id, gap, notBefore)
+            if (message) return message
+            setTiming(null)
+            push('success', 'Timing updated — dates have been recalculated.')
+            await refresh()
+            return null
+          }}
+        />
+      )}
     </>
   )
 }
 
-function Stat({
-  label,
-  value,
-  foot,
-  tone,
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+function TimingModal({
+  round, today, onCancel, onSave,
 }: {
-  label: string
-  value: number
-  foot: string
-  tone?: 'crit' | 'warn' | undefined
+  round: RoundMeta
+  today: string
+  onCancel: () => void
+  onSave: (gap: number, notBefore: string | null) => Promise<string | null>
 }) {
-  const color = tone ? `var(--${tone})` : undefined
+  const [gap, setGap] = useState(round.gap_days)
+  const [notBefore, setNotBefore] = useState(round.start_not_before ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   return (
-    <div>
-      <div className="eyebrow" style={{ color }}>
-        {label}
+    <Modal title="When this round starts" onClose={onCancel}>
+      <div className="stack">
+        <p className="muted" style={{ margin: 0 }}>
+          By default a round starts the day after the one before it. You can leave a break, or say it
+          must not start before a date.
+        </p>
+        <label style={{ maxWidth: '14rem' }}>
+          Break before it (days)
+          <input type="number" min={0} value={gap} onChange={(e) => setGap(Math.max(0, Number(e.target.value)))} />
+        </label>
+        <label style={{ maxWidth: '14rem' }}>
+          Not before (optional)
+          <input type="date" min={addDays(today, 1)} value={notBefore} onChange={(e) => setNotBefore(e.target.value)} />
+        </label>
+        {error && <p className="problem" style={{ margin: 0 }}>{error}</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button onClick={onCancel} disabled={busy}>Cancel</button>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              setError(null)
+              const message = await onSave(gap, notBefore || null)
+              setBusy(false)
+              if (message) setError(message)
+            }}
+          >
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
       </div>
-      <div className="kpi-value" style={{ fontSize: 22, color }}>
-        {value}
-      </div>
-      <div className="kpi-foot" style={{ color }}>
-        {foot}
-      </div>
-    </div>
+    </Modal>
   )
 }

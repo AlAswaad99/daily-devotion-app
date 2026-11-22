@@ -1,5 +1,5 @@
 /*
- * A neutral graphite console carrying Temuagn's terracotta.
+ * A neutral graphite console carrying Elfegn's terracotta.
  *
  * The shell — rail, top bar, page ground — is a cool neutral and deliberately
  * recessive, so the data is the only saturated thing on screen. Terracotta
@@ -470,6 +470,13 @@ label {
   display: grid; gap: 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.09em;
   text-transform: uppercase; color: var(--ink-4);
 }
+
+/* A radio or checkbox beside its sentence — plain text, not a small-caps field label. */
+label.choice {
+  display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px;
+  font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--ink-2);
+}
+label.choice input { width: auto; min-height: 0; flex: none; padding: 0; }
 
 /* A switch reads as a state, not as an action — used where a thing is on or off. */
 .toggle {
