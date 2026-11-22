@@ -1,9 +1,8 @@
-import { Asset } from 'expo-asset'
-import { Directory, File, Paths } from 'expo-file-system'
 import * as SQLite from 'expo-sqlite'
 import { Linking } from 'react-native'
 import { BOOKS } from '@abide/content'
 import { foldForSearch } from '@abide/domain'
+import { installDatabase } from './asset-db'
 import { log } from './log'
 
 /**
@@ -54,37 +53,8 @@ let opening: Promise<SQLite.SQLiteDatabase | null> | null = null
  */
 async function open(): Promise<SQLite.SQLiteDatabase | null> {
   try {
-    const directory = new Directory(Paths.document, 'SQLite')
-    if (!directory.exists) directory.create({ intermediates: true })
-
-    const destination = new File(directory, 'bible.db')
-
-    /*
-     * Size, not existence.
-     *
-     * An interrupted copy — or anything else that creates the path without filling
-     * it — leaves a file that `exists` happily reports, and every launch afterwards
-     * skips the copy and opens an empty database. The reader then fails with "no
-     * such table" for ever, which is a permanent break caused by one bad first run.
-     * A byte count is the cheap way to tell a real database from a placeholder.
-     */
-    const usable = destination.exists && (destination.size ?? 0) > 4096
-
-    if (!usable) {
-      if (destination.exists) {
-        log.info('scripture', 'the copied database is empty or truncated; copying again')
-        destination.delete()
-      }
-
-      const asset = Asset.fromModule(require('../../assets/bible/bible.db'))
-      await asset.downloadAsync()
-      if (!asset.localUri) {
-        log.info('scripture', 'the scripture asset has no local uri; reader unavailable')
-        return null
-      }
-      log.info('scripture', 'copying the scripture database into place')
-      new File(asset.localUri).copy(destination)
-    }
+    // Copied out of the app, and again whenever the app brings a different file (see asset-db).
+    await installDatabase('bible.db', require('../../assets/bible/bible.db'))
 
     const db = await SQLite.openDatabaseAsync('bible.db')
     const count = await db.getFirstAsync<{ n: number }>('select count(*) as n from translations')

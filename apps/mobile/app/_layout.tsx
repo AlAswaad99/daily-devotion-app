@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import * as Notifications from 'expo-notifications'
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -18,6 +18,7 @@ import { ThemeProvider, useScheme } from '../src/lib/theme-provider'
 import { capFontScale } from '../src/lib/responsive'
 import { UndoHost } from '../src/components/notes/UndoToast'
 import { FocusGuard } from '../src/components/FocusGuard'
+import { ConnectPrompt } from '../src/components/ConnectPrompt'
 import { log } from '../src/lib/log'
 import { KeyboardShrink } from '../src/components/KeyboardShrink'
 
@@ -26,6 +27,10 @@ import { KeyboardShrink } from '../src/components/KeyboardShrink'
  * entirely. The test is written out (see src/dev/flag.ts) so Metro can drop the require.
  */
 if (process.env.EXPO_PUBLIC_DEV_TOOLS === '1') require('../src/dev/log-buffer').installLogCapture()
+
+/* The developer tools' badge and app-level logging, mounted inside the providers below. */
+const DevOverlay: ComponentType | null =
+  process.env.EXPO_PUBLIC_DEV_TOOLS === '1' ? require('../src/dev/DevOverlay').DevOverlay : null
 
 /* People may enlarge text in their phone's settings, but only so far: see capFontScale. */
 capFontScale(1.3)
@@ -199,6 +204,14 @@ function RootLayoutInner() {
     return () => clearTimeout(timer)
   }, [])
 
+  // The start of the app, in the log: when the fonts were in and when the splash let go.
+  useEffect(() => {
+    if (fontsReady) log.info('app', 'fonts ready')
+  }, [fontsReady])
+  useEffect(() => {
+    if (splashMinElapsed) log.info('app', 'splash minimum elapsed')
+  }, [splashMinElapsed])
+
   // `SplashOverlay` covers the screen from the very first frame, so the native
   // splash can hand off to it immediately rather than waiting on fonts.
   useEffect(() => {
@@ -271,6 +284,8 @@ function RootLayoutInner() {
           <Stack.Screen name="streak" options={{ presentation: 'modal' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
           <Stack.Screen name="bible-compare" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="bible-search" options={{ presentation: 'card' }} />
+          <Stack.Screen name="commentary" options={{ presentation: 'card' }} />
           <Stack.Screen name="focus-history" options={{ presentation: 'modal' }} />
         </Stack>
         </KeyboardShrink>
@@ -280,6 +295,9 @@ function RootLayoutInner() {
             audit override above, which can leave no safe-area value for it to read. */}
         <UndoHost />
         <FocusGuard />
+        {/* At startup only, and only when a connection is the one thing that can fix what is left. */}
+        <ConnectPrompt />
+        {DevOverlay ? <DevOverlay /> : null}
       </ProfileProvider>
       </SessionProvider>
     </SafeAreaProvider>

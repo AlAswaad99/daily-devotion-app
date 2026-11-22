@@ -158,7 +158,7 @@ create index if not exists prayer_sessions_started on prayer_sessions (started_a
  * Notes and their folders, written here first and queued for the account (sync_notes_data).
  *
  * A removal is simply a deleted row here; the server keeps a tombstone so the removal reaches
- * the member's other phones. A note with no folder_id is in the Untitled folder, which is not
+ * the member's other phones. A note with no folder_id is in the Others folder, which is not
  * a row. Verse notes carry a canonical reference, not a translation.
  */
 create table if not exists note_folders (

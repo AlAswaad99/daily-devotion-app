@@ -1,5 +1,6 @@
 import type { Language } from '@abide/domain'
-import { getBooks, getLibraryDays, getSummaryQuestions, listReflections } from './repository'
+import { getBooks, getLibraryDays, getRounds, getSummaryQuestions, listReflections } from './repository'
+import type { RoundInfo } from '../lib/notes-model'
 import { listNotes } from './notes'
 import { isBlank } from '../lib/rich-text'
 import { summaryBody, type DevotionEntry } from '../lib/notes-model'
@@ -25,6 +26,7 @@ export async function listDevotionEntries(language: Language): Promise<DevotionE
   ])
 
   const bookTitles = new Map(books.map((b) => [b.id, b]))
+  const roundOf = (bookId: string): string | null => bookTitles.get(bookId)?.round_id ?? null
   const entries: DevotionEntry[] = []
 
   const answersByDay = new Map<string, typeof reflections>()
@@ -42,6 +44,7 @@ export async function listDevotionEntries(language: Language): Promise<DevotionE
         updatedAt: r.updated_at,
         body: r.body,
         noteId: null,
+        roundId: roundOf(r.book_id),
       })
     } else {
       const list = answersByDay.get(r.devotion_day_id) ?? []
@@ -73,6 +76,7 @@ export async function listDevotionEntries(language: Language): Promise<DevotionE
       updatedAt: answers.reduce((m, a) => (a.updated_at > m ? a.updated_at : m), ''),
       body,
       noteId: null,
+      roundId: roundOf(first.book_id),
     })
   }
 
@@ -94,8 +98,21 @@ export async function listDevotionEntries(language: Language): Promise<DevotionE
       updatedAt: n.updated_at,
       body: n.body,
       noteId: n.id,
+      roundId: book.round_id ?? null,
     })
   }
 
   return entries
+}
+
+/** The rounds, oldest first, as the Reflections tab's folders know them. */
+export async function listRounds(): Promise<RoundInfo[]> {
+  return (await getRounds()).map((r) => ({
+    id: r.id,
+    phaseCode: r.phase_code,
+    roundCode: r.round_code,
+    mainVerseEn: r.main_verse_en,
+    mainVerseAm: r.main_verse_am,
+    startsOn: r.starts_on,
+  }))
 }

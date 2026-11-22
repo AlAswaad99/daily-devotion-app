@@ -20,7 +20,14 @@ port = 54323
 enabled = true
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["temuagn://"]
-jwt_expiry = 3600
+# A week, the most Supabase allows. Members are mostly offline, and the app works on its stored sign-in
+# when it cannot renew it (see apps/mobile/src/lib/restore-session.ts), so this only sets how often a
+# renewal is needed when there is a connection. Longer also means a revoked account's token lives longer.
+# This file configures local development only. The hosted project has the same setting in its dashboard
+# (Auth settings, JWT expiry) and must be changed there; do not `supabase config push` this file, which
+# would overwrite the hosted site URL and hooks with these local values (and is refused with a 402 on a
+# plan that cannot configure the password and MFA hooks it also sends).
+jwt_expiry = 604800
 enable_signup = true
 
 [auth.email]

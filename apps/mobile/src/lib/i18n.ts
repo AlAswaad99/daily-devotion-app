@@ -182,8 +182,8 @@ const strings = {
   },
   noNotesInFolder: { en: 'Nothing in this folder yet.', am: 'በዚህ አቃፊ ውስጥ ገና ምንም የለም።' },
   addNote: { en: 'Add a note', am: 'ማስታወሻ ጨምር' },
-  folderAll: { en: 'All notes', am: 'ሁሉም ማስታወሻዎች' },
-  folderUntitled: { en: 'Untitled', am: 'ርዕስ አልባ' },
+  /* Where a note is when it has no folder of its own. */
+  folderOthers: { en: 'Others', am: 'ሌሎች' },
   folderBack: { en: 'Folders', am: 'አቃፊዎች' },
   folderEmpty: { en: 'Empty', am: 'ባዶ' },
   filterType: { en: 'Type', am: 'ዓይነት' },
@@ -209,7 +209,7 @@ const strings = {
     am: 'በውስጡ 1 ማስታወሻ አለ። ምን ይሁን?',
   },
   deleteFolderEmpty: { en: 'The folder is empty.', am: 'አቃፊው ባዶ ነው።' },
-  deleteFolderMove: { en: 'Move notes to Untitled', am: 'ማስታወሻዎቹን ወደ ርዕስ አልባ አንቀሳቅስ' },
+  deleteFolderMove: { en: 'Move notes to Others', am: 'ማስታወሻዎቹን ወደ ሌሎች አንቀሳቅስ' },
   deleteFolderAll: { en: 'Delete folder and notes', am: 'አቃፊውን እና ማስታወሻዎቹን አጥፋ' },
   noteKickerVerse: { en: 'VERSE NOTE', am: 'የጥቅስ ማስታወሻ' },
   noteKickerDevotion: { en: 'DEVOTION NOTE', am: 'የጥሞና ማስታወሻ' },
@@ -250,6 +250,8 @@ const strings = {
   devotionNoteAdd: { en: 'Add a note', am: 'ማስታወሻ ጨምር' },
   devotionNoteOnReflection: { en: 'Reflection', am: 'ማሰላሰል' },
   seriesGroupCount: { en: '{count} written', am: '{count} ተጽፏል' },
+  roundName: { en: 'Round {round}', am: 'ዙር {round}' },
+  phaseRoundName: { en: 'Phase {phase} · Round {round}', am: 'ምዕራፍ {phase} · ዙር {round}' },
   editorBold: { en: 'Bold', am: 'ደማቅ' },
   editorItalic: { en: 'Italic', am: 'ሰያፍ' },
   editorUnderline: { en: 'Underline', am: 'ስር ማስመር' },
@@ -260,6 +262,10 @@ const strings = {
   otpUseNewest: {
     en: 'Codes expire quickly and only the newest one works — tap Resend and use the code in the latest Telegram message.',
     am: 'ኮዶች በፍጥነት ጊዜያቸው ያልፋል፤ የሚሰራው አዲሱ ብቻ ነው — «ኮድ እንደገና ላክ» ን ተጫን እና በመጨረሻው የቴሌግራም መልእክት ያለውን ኮድ ተጠቀም።',
+  },
+  needsConnection: {
+    en: 'This needs a connection. Turn on mobile data or Wi-Fi, then try again.',
+    am: 'ይህ ግንኙነት ያስፈልገዋል። የሞባይል ዳታ ወይም ዋይፋይ አብርተህ እንደገና ሞክር።',
   },
   invalidOtp: {
     en: 'That code is wrong or has expired.',
@@ -297,6 +303,25 @@ const strings = {
     en: 'Couldn’t finish syncing. Your changes are still safe on this phone — try again in a moment.',
     am: 'ማመሳሰሉን መጨረስ አልተቻለም። ለውጦችህ አሁንም በዚህ ስልክ ላይ ደህና ናቸው — ጥቂት ቆይተህ እንደገና ሞክር።',
   },
+  /* The full-screen ask at startup, when something is left that only a connection can fix. */
+  connectTitle: { en: 'Connect for a moment', am: 'ለአፍታ ተገናኝ' },
+  connectBody: {
+    en: 'Everything you’ve read and written is safe on this phone. Turn on mobile data or Wi-Fi for a minute so it can catch up.',
+    am: 'ያነበብከውና የጻፍከው ሁሉ በዚህ ስልክ ላይ ደህና ነው። እንዲያደርስ ለአንድ ደቂቃ የሞባይል ዳታ ወይም ዋይፋይ አብራ።',
+  },
+  connectReasonSession: { en: 'Your sign-in needs renewing.', am: 'መግቢያህ መታደስ አለበት።' },
+  connectReasonUnsent: {
+    en: 'Changes from {days} days ago are still waiting to be saved.',
+    am: 'ከ{days} ቀን በፊት የተደረጉ ለውጦች ገና አልተቀመጡም።',
+  },
+  connectReasonEmpty: { en: 'The study hasn’t finished downloading yet.', am: 'ጥናቱ ገና ሙሉ በሙሉ አልወረደም።' },
+  connectDone: { en: 'All set. You’re up to date.', am: 'ሁሉም ተጠናቋል። ወቅታዊ ነህ።' },
+  signinTitle: { en: 'Sign in again', am: 'እንደገና ግባ' },
+  signinBody: {
+    en: 'Your sign-in has ended. Your notes and reading are safe on this phone — sign in again, with a connection, and they will carry on where you left off.',
+    am: 'መግቢያህ አብቅቷል። ማስታወሻዎችህና ንባብህ በዚህ ስልክ ላይ ደህና ናቸው — ግንኙነት ኖሮህ እንደገና ስትገባ ካቆምክበት ይቀጥላሉ።',
+  },
+  signinAction: { en: 'Sign in', am: 'ግባ' },
   syncStuckOne: {
     en: '1 thing couldn’t reach the server. It’s still safe on this phone.',
     am: '1 ነገር ወደ አገልጋዩ መድረስ አልቻለም። አሁንም በዚህ ስልክ ላይ ደህና ነው።',
@@ -501,6 +526,54 @@ const strings = {
   readerUnbookmark: { en: 'Remove bookmark', am: 'ምልክቱን አንሳ' },
   streakLabel: { en: 'Streak', am: 'ተከታታይ' },
   readerNoResults: { en: 'Nothing found', am: 'ምንም አልተገኘም' },
+  sScopeTitle: { en: 'Search in', am: 'የት ፈልግ' },
+  sScopeAll: { en: 'Whole Bible', am: 'መላው መጽሐፍ ቅዱስ' },
+  sScopeOld: { en: 'Old Testament', am: 'ብሉይ ኪዳን' },
+  sScopeNew: { en: 'New Testament', am: 'አዲስ ኪዳን' },
+  sScopeBook: { en: 'One book\u2026', am: 'አንድ መጽሐፍ\u2026' },
+  sScopeThisBook: { en: '{book} (the book you are in)', am: '{book} (የምትገኝበት መጽሐፍ)' },
+  sScopeAnyBook: { en: 'Any book', am: 'ማንኛውም መጽሐፍ' },
+  sScopeAllOld: { en: 'All of the Old Testament', am: 'ሁሉም የብሉይ ኪዳን' },
+  sScopeAllNew: { en: 'All of the New Testament', am: 'ሁሉም የአዲስ ኪዳን' },
+  sBookTitle: { en: 'Which book?', am: 'የትኛው መጽሐፍ?' },
+  sModeTitle: { en: 'Match', am: 'አዛምድ' },
+  sModeAll: { en: 'All the words', am: 'ሁሉንም ቃላት' },
+  sModeAny: { en: 'Any of the words', am: 'ከቃላቱ ማንኛውንም' },
+  sModePhrase: { en: 'Exact phrase', am: 'ትክክለኛ ሐረግ' },
+  sWhole: { en: 'Whole words', am: 'ሙሉ ቃላት' },
+  sFuzzy: { en: 'Forgive typos', am: 'ስህተትን ፍቀድ' },
+  sBoth: { en: 'Both Bibles', am: 'ሁለቱም መጽሐፍ ቅዱሶች' },
+  sCount: { en: '{count} verses', am: '{count} ጥቅሶች' },
+  sCountOne: { en: '1 verse', am: '1 ጥቅስ' },
+  sSimilar: { en: 'Nothing as typed, so similar spellings:', am: 'እንደተጻፈ ምንም የለም፣ ስለዚህ ተመሳሳይ ሆሄያት፦' },
+  sFailed: { en: 'The search could not be completed. Please try again.', am: 'ፍለጋው አልተጠናቀቀም። እባክህ እንደገና ሞክር።' },
+  sMore: { en: 'Loading more\u2026', am: 'ተጨማሪ በመጫን ላይ\u2026' },
+  sRecent: { en: 'Recent searches', am: 'የቅርብ ጊዜ ፍለጋዎች' },
+  sClear: { en: 'Clear', am: 'አጽዳ' },
+  sTip: {
+    en: 'Search by word, or switch to Exact phrase to find words together. Typos are forgiven.',
+    am: 'በቃል ፈልግ፣ ወይም ቃላትን በአንድነት ለማግኘት ትክክለኛ ሐረግን ምረጥ። ስህተቶች ይታለፋሉ።',
+  },
+  commentaryTitle: { en: 'Commentary', am: 'ማብራሪያ' },
+  commentaryIconLabel: { en: 'Commentary on this chapter', am: 'የዚህ ምዕራፍ ማብራሪያ' },
+  commentaryOpen: { en: 'Open commentary', am: 'ማብራሪያውን ክፈት' },
+  commentaryEnglishOnly: {
+    en: 'English only for now',
+    am: 'ለጊዜው በእንግሊዝኛ ብቻ',
+  },
+  commentaryNone: {
+    en: 'There is no commentary on this chapter.',
+    am: 'በዚህ ምዕራፍ ላይ ማብራሪያ የለም።',
+  },
+  commentarySource: {
+    en: "Matthew Henry's Concise Commentary on the Whole Bible. Public domain.",
+    am: "የማቲው ሄንሪ አጭር የመጽሐፍ ቅዱስ ማብራሪያ። የሕዝብ ንብረት።",
+  },
+  commentaryBible: { en: 'Bible', am: 'መጽሐፍ ቅዱስ' },
+  commentaryChapter: { en: 'Chapter {n}', am: 'ምዕራፍ {n}' },
+  commentaryPickBook: { en: 'Which book?', am: 'የትኛው መጽሐፍ?' },
+  commentaryPickChapter: { en: 'Which chapter?', am: 'የትኛው ምዕራፍ?' },
+  sBookMatches: { en: '{count} matches', am: '{count} ተዛማጆች' },
   readerPrevious: { en: 'Previous', am: 'ቀዳሚ' },
   readerNext: { en: 'Next', am: 'ቀጣይ' },
   /*
@@ -514,6 +587,7 @@ const strings = {
   },
   readerOpenElsewhere: { en: 'Open in YouVersion', am: 'በ YouVersion ክፈት' },
   readerOptions: { en: 'Reader options', am: 'የአንባቢ አማራጮች' },
+  readerCompareShort: { en: 'Compare', am: 'አነጻጽር' },
   readerCompare: { en: 'Compare versions', am: 'ቅጂዎችን አነጻጽር' },
   readerCompareUnavailable: {
     en: 'Only one Bible version is on this device right now, so there is nothing yet to compare it with.',
@@ -973,7 +1047,7 @@ export type StreakStage = 'none' | 'building' | 'streak' | 'held' | 'out'
  */
 export const STREAK_COPY: Record<
   Language,
-  Record<StreakStage, { msg: string; sub: string }>
+  Record<StreakStage | 'lapsed', { msg: string; sub: string }>
 > = {
   en: {
     none: {
@@ -996,6 +1070,11 @@ export const STREAK_COPY: Record<
       msg: 'Start again today.',
       sub: '{missedText} without a devotion. Your best was {best} days — one devotion begins the next run.',
     },
+    /* Out, for someone who never reached a streak: nothing was lost, so there is no best to quote. */
+    lapsed: {
+      msg: 'Start again today.',
+      sub: '{missedText} without a devotion. One devotion begins the next run, and seven in a row light your streak.',
+    },
   },
   am: {
     none: {
@@ -1017,6 +1096,10 @@ export const STREAK_COPY: Record<
     out: {
       msg: 'ዛሬ እንደገና ጀምር።',
       sub: '{missed} ቀን ያለ ጥሞና። ከፍተኛው ተከታታይህ {best} ቀን ነበር — አንድ ጥሞና ቀጣዩን ይጀምራል።',
+    },
+    lapsed: {
+      msg: 'ዛሬ እንደገና ጀምር።',
+      sub: '{missed} ቀን ያለ ጥሞና። አንድ ጥሞና ቀጣዩን ይጀምራል፤ ሰባት ቀን በተከታታይ ተከታታይህን ያበራል።',
     },
   },
 }

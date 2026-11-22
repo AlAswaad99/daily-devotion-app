@@ -147,7 +147,9 @@ db.exec(`
     name          text not null,
     language      text not null,
     copyright     text not null default '',
-    distributable integer not null
+    distributable integer not null,
+    /* Which translation a row of the search index belongs to: the top digits of its rowid. */
+    fts_id        integer not null default 0
   );
 
   create table verses (
@@ -170,11 +172,37 @@ db.exec(`
   ) without rowid;
 
   create index verses_chapter on verses (code, book, chapter);
+
+  /*
+   * The search index, and the words it knows.
+   *
+   * verses_fts holds the folded text of every verse and nothing else (contentless): the verse
+   * itself is read from \`verses\`, so the text is not stored twice. A row's id *is* its place,
+   *   ((translation * 100 + book) * 1000 + chapter) * 1000 + verse
+   * which keeps results in Bible order, makes "only this book" a range, and lets the reader find a
+   * verse again without a lookup table.
+   *
+   * vocab lists every distinct word of a translation with how often it occurs. It is what lets a
+   * misspelling find the word that was meant: the query's words are compared with these.
+   */
+  create virtual table verses_fts using fts5(
+    folded, content = '', tokenize = 'unicode61 remove_diacritics 0'
+  );
+
+  create table vocab (
+    code text not null,
+    word text not null,
+    n    integer not null,
+    primary key (code, word)
+  ) without rowid;
 `)
 
 const addTranslation = db.prepare(
-  'insert into translations (code, name, language, copyright, distributable) values (?, ?, ?, ?, ?)',
+  'insert into translations (code, name, language, copyright, distributable, fts_id) values (?, ?, ?, ?, ?, ?)',
 )
+const addIndex = db.prepare('insert into verses_fts (rowid, folded) values (?, ?)')
+const addWord = db.prepare('insert into vocab (code, word, n) values (?, ?, ?)')
+const WORD = /[\p{L}\p{N}]+/gu
 const addVerse = db.prepare(
   'insert into verses (code, book, chapter, verse, text, folded) values (?, ?, ?, ?, ?, ?)',
 )
@@ -195,12 +223,16 @@ for (const source of chosen) {
     source.language,
     source.copyright,
     source.distributable ? 1 : 0,
+    SOURCES.indexOf(source),
   )
 
   let count = 0
+  const words = new Map()
   db.exec('begin')
   for (const v of verses(xml)) {
     const folded = foldForSearch(v.text)
+    addIndex.run(((SOURCES.indexOf(source) * 100 + v.book) * 1000 + v.chapter) * 1000 + v.verse, folded)
+    for (const word of folded.match(WORD) ?? []) words.set(word, (words.get(word) ?? 0) + 1)
     addVerse.run(
       source.code,
       v.book,
@@ -211,6 +243,7 @@ for (const source of chosen) {
     )
     count++
   }
+  for (const [word, n] of words) addWord.run(source.code, word, n)
   db.exec('commit')
 
   console.log(
@@ -219,6 +252,7 @@ for (const source of chosen) {
   )
 }
 
+db.exec("insert into verses_fts (verses_fts) values ('optimize')")
 db.exec('vacuum')
 db.close()
 

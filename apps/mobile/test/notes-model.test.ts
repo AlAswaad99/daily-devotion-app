@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ScriptureRef } from '@abide/domain'
 import {
   cleanFolderName, coversVerse, effectiveFolder, extendSelection, folderCounts, folderNameProblem,
-  groupBySeries, notePreview, overlapsPassage, spanOf, spanRef, summaryBody,
-  type DevotionEntry, type Note, type NoteFolder,
+  groupByRound, groupBySeries, NO_ROUND, notePreview, overlapsPassage, roundName, spanOf, spanRef, summaryBody,
+  type DevotionEntry, type Note, type NoteFolder, type RoundInfo,
 } from '../src/lib/notes-model'
 
 const note = (over: Partial<Note>): Note => ({
@@ -39,7 +39,7 @@ describe('folder names', () => {
 })
 
 describe('notes in folders', () => {
-  it('are counted per folder, Untitled as null, devotion notes in none', () => {
+  it('are counted per folder, Others as null, devotion notes in none', () => {
     const counts = folderCounts([
       note({ id: '1', folder_id: 'f1' }),
       note({ id: '2', folder_id: 'f1' }),
@@ -50,7 +50,7 @@ describe('notes in folders', () => {
     expect(counts.get(null)).toBe(1)
   })
 
-  it('fall back to Untitled when their folder has gone', () => {
+  it('fall back to Others when their folder has gone', () => {
     const folders = [folder('f1', 'Sermons')]
     expect(effectiveFolder(note({ folder_id: 'f1' }), folders)).toBe('f1')
     expect(effectiveFolder(note({ folder_id: 'gone' }), folders)).toBeNull()
@@ -144,6 +144,7 @@ describe('a note in a list', () => {
 const entry = (over: Partial<DevotionEntry>): DevotionEntry => ({
   key: 'k', dayId: 'd1', bookId: 'b1', bookTitleEn: 'Ruth', bookTitleAm: 'ሩት', topicEn: 'T',
   topicAm: 'T', scheduledDate: '2026-10-01', updatedAt: '2026-10-01T10:00:00Z', body: 'x', noteId: null,
+  roundId: 'r1',
   ...over,
 })
 
@@ -165,6 +166,79 @@ describe('reflections grouped by series', () => {
       entry({ key: 'note-early', dayId: 'd1', scheduledDate: '2026-10-01', noteId: 'n1', updatedAt: '2026-10-02T00:00:00Z' }),
     ])
     expect(group!.entries.map((e) => e.key)).toEqual(['reflection', 'note-early', 'note-late', 'c'])
+  })
+})
+
+const round = (over: Partial<RoundInfo>): RoundInfo => ({
+  id: 'r1', phaseCode: '04', roundCode: '01', mainVerseEn: 'Be still', mainVerseAm: 'ዝም በሉ', startsOn: '2026-09-01',
+  ...over,
+})
+
+describe('reflections kept in a folder for each round', () => {
+  const rounds = [
+    round({ id: 'r1', roundCode: '01', startsOn: '2026-01-01' }),
+    round({ id: 'r2', roundCode: '02', startsOn: '2026-06-01' }),
+    round({ id: 'r3', roundCode: '03', startsOn: '2026-10-01' }),
+  ]
+
+  it('puts the newest round first, whatever was written in it most recently', () => {
+    const folders = groupByRound(
+      [
+        entry({ key: 'old', roundId: 'r1', updatedAt: '2026-10-20T00:00:00Z' }),
+        entry({ key: 'new', roundId: 'r3', updatedAt: '2026-10-02T00:00:00Z' }),
+      ],
+      rounds,
+    )
+    expect(folders.map((f) => f.key)).toEqual(['r3', 'r1'])
+  })
+
+  it('leaves out a round nothing was written in, and counts what is in the rest', () => {
+    const folders = groupByRound(
+      [entry({ key: '1', roundId: 'r2' }), entry({ key: '2', roundId: 'r2', dayId: 'd2' })],
+      rounds,
+    )
+    expect(folders).toHaveLength(1)
+    expect(folders[0]!.count).toBe(2)
+  })
+
+  it("keeps each round's series together inside its folder", () => {
+    const [folder] = groupByRound(
+      [
+        entry({ key: '1', roundId: 'r2', bookId: 'ruth' }),
+        entry({ key: '2', roundId: 'r2', bookId: 'tim', updatedAt: '2026-10-05T00:00:00Z' }),
+        entry({ key: '3', roundId: 'r2', bookId: 'ruth', dayId: 'd2' }),
+      ],
+      rounds,
+    )
+    expect(folder!.series.map((g) => [g.bookId, g.entries.length])).toEqual([['tim', 1], ['ruth', 2]])
+  })
+
+  it('files writing from a round the phone has no record of last', () => {
+    const folders = groupByRound(
+      [entry({ key: 'lost', roundId: 'gone' }), entry({ key: 'none', roundId: null }), entry({ key: 'ok', roundId: 'r1' })],
+      rounds,
+    )
+    expect(folders.map((f) => f.key)).toEqual(['r1', NO_ROUND])
+    expect(folders[1]!.round).toBeNull()
+    expect(folders[1]!.count).toBe(2)
+  })
+})
+
+describe('naming a round', () => {
+  it("is the round's number, without the ministry's leading zero", () => {
+    const only = round({ roundCode: '01' })
+    expect(roundName(only, [only])).toEqual({ phase: null, round: '1' })
+  })
+
+  it('adds the phase only when there is more than one, so no two folders share a name', () => {
+    const a = round({ id: 'a', phaseCode: '03', roundCode: '01' })
+    const b = round({ id: 'b', phaseCode: '04', roundCode: '01' })
+    expect(roundName(b, [a, b])).toEqual({ phase: '4', round: '1' })
+  })
+
+  it('keeps a code that is not a number as it was written', () => {
+    const odd = round({ roundCode: 'A' })
+    expect(roundName(odd, [odd]).round).toBe('A')
   })
 })
 

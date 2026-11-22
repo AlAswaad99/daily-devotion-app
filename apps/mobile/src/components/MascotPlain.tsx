@@ -181,7 +181,7 @@ export function AccessoryShapes({ kind }: { kind: Accessory }) {
  * Elfie reading, or praying, as shapes for any `Svg` on the 150×214 grid.
  *
  * Reading: an open Bible held in front of her, a hand at each side of it. Praying: her eyes shut
- * (the lids are the body's own colour, with a soft curve for each closed eye) and two small hands
+ * (the lids are the body's own colour, with a soft curve for each closed eye) and two hands
  * pressed together at her chest. Like the accessories, these are laid over the character, so they
  * work the same on the vector and the Rive builds.
  */
@@ -225,9 +225,13 @@ export function PoseShapes({ kind }: { kind: Pose }) {
         strokeLinecap="round"
         fill="none"
       />
-      {/* Hands together. */}
-      <Ellipse cx="68.5" cy="156" rx="8.5" ry="19" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="9" origin="68.5,156" />
-      <Ellipse cx="81.5" cy="156" rx="8.5" ry="19" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="-9" origin="81.5,156" />
+      {/*
+        * Hands together, large enough to read as hands: two tall palms, each leaning in so the
+        * fingertips meet at the top and the wrists spread apart below. The Rive file's hands are the
+        * same two ovals at twice this size on its own grid.
+        */}
+      <Ellipse cx="67" cy="165" rx="11.5" ry="27" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="12" origin="67,165" />
+      <Ellipse cx="83" cy="165" rx="11.5" ry="27" fill="#FFE2C4" stroke="#E0AE82" strokeWidth="1.8" rotation="-12" origin="83,165" />
     </G>
   )
 }

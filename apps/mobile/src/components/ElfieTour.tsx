@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
-  type NativeScrollEvent, type NativeSyntheticEvent,
+  type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import Animated, { FadeInDown } from 'react-native-reanimated'
@@ -40,6 +40,11 @@ const SLIDES: readonly Slide[] = [
 
 export const TOUR_LENGTH = SLIDES.length
 
+/** Elfie is taller than she is wide, and her moves and float need room beyond her own height. */
+const ELFIE_ASPECT = 214 / 150
+const ELFIE_MIN = 110
+const ELFIE_MAX = 210
+
 export function ElfieTour({
   visible,
   language,
@@ -56,6 +61,8 @@ export function ElfieTour({
   const f = fonts(language)
   const pager = useRef<ScrollView>(null)
   const [index, setIndex] = useState(0)
+  /** The height of the space she has, which sizes her: a tall phone gets a larger Elfie, a short one a smaller. */
+  const [room, setRoom] = useState(0)
   const slide = SLIDES[index]!
   const last = index === SLIDES.length - 1
   const t = (key: StringKey) => translate(key, language)
@@ -71,6 +78,12 @@ export function ElfieTour({
   const onSettle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     setIndex(Math.round(event.nativeEvent.contentOffset.x / page))
   }
+
+  const onElfieRoom = (event: LayoutChangeEvent) => setRoom(Math.round(event.nativeEvent.layout.height))
+  const elfieSize =
+    room > 0
+      ? Math.max(ELFIE_MIN, Math.min(ELFIE_MAX, Math.floor(room / (ELFIE_ASPECT * 1.25))))
+      : compact ? 120 : 160
 
   const close = () => {
     setIndex(0)
@@ -99,11 +112,15 @@ export function ElfieTour({
             </Pressable>
           </View>
 
-          {/* One Elfie above the pager, so she changes pose rather than being replaced. */}
-          <View style={styles.elfie}>
+          {/*
+            * One Elfie above the pager, so she changes pose rather than being replaced. She has all
+            * the room between the counter and the words, and sits in the middle of it: the words,
+            * the dots and the button stay at the bottom, so nothing she does can reach them.
+            */}
+          <View style={styles.elfie} onLayout={onElfieRoom}>
             <Mascot
               mood={slide.mood}
-              size={compact ? 120 : 160}
+              size={elfieSize}
               {...(slide.pose ? { pose: slide.pose } : {})}
             />
           </View>
@@ -175,8 +192,8 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   counter: { fontSize: 12, letterSpacing: 1.5, color: theme.color.onInkMuted },
   skip: { fontSize: 14, color: theme.color.onInkSecondary },
-  elfie: { alignItems: 'center', justifyContent: 'center', paddingTop: 6 },
-  pager: { flexGrow: 0, flexShrink: 1, minHeight: 190 },
+  elfie: { flex: 1, minHeight: 150, alignItems: 'center', justifyContent: 'center', paddingTop: 6 },
+  pager: { flexGrow: 0, flexShrink: 0, minHeight: 200 },
   page: { paddingHorizontal: 30, justifyContent: 'flex-start' },
   message: { gap: 14 },
   title: { fontSize: 30, lineHeight: 37, color: theme.color.onInk, textAlign: 'center' },

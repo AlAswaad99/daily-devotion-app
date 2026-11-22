@@ -51,7 +51,7 @@ export function StreakBody({
   const f = fonts(language)
   const t = (key: Parameters<typeof translate>[0], vars?: Record<string, string | number>) =>
     translate(key, language, vars)
-  const copy = STREAK_COPY[language][face.stage]
+  const copy = STREAK_COPY[language][face.stage === 'out' && face.vars.best === 0 ? 'lapsed' : face.stage]
   const countColour = face.muted
     ? tint('#7c8a70')
     : face.stage === 'streak'

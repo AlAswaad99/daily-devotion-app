@@ -6,6 +6,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Redirect } from 'expo-router'
 import type { Language } from '@abide/domain'
+import { isNetworkFailure } from '../src/lib/offline'
 import { supabase } from '../src/lib/supabase'
 import { useSession } from '../src/lib/session'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -62,7 +63,7 @@ function toE164(raw: string): string {
 
 export default function SignIn() {
   useScheme()
-  const { session, loading } = useSession()
+  const { session, loading, lapsed } = useSession()
   const insets = useSafeAreaInsets()
   const audit = useAudit()
   const [step, setStep] = useState<Step>('phone')
@@ -112,7 +113,7 @@ export default function SignIn() {
       </View>
     )
   }
-  if (session && !audit.noRedirect) return <Redirect href="/" />
+  if (session && !lapsed && !audit.noRedirect) return <Redirect href="/" />
 
   const sendOtp = async (fullPhone: string) => {
     setBusy(true)
@@ -121,7 +122,7 @@ export default function SignIn() {
     log.result('sign-in', 'signInWithOtp', { error: otpError })
     setBusy(false)
     if (otpError) {
-      setError(otpError.message)
+      setError(isNetworkFailure(otpError) ? t('needsConnection') : otpError.message)
       return
     }
     void AsyncStorage.setItem(PENDING_KEY, JSON.stringify({ phone, sentAt: Date.now() })).catch(() => {})
@@ -136,7 +137,7 @@ export default function SignIn() {
     })
     log.result('sign-in', 'is_telegram_linked', { error: linkError, data: linked })
     if (linkError) {
-      setError(linkError.message)
+      setError(isNetworkFailure(linkError) ? t('needsConnection') : linkError.message)
       return false
     }
     return Boolean(linked)
@@ -187,6 +188,11 @@ export default function SignIn() {
     log.result('sign-in', 'verifyOtp', { error: verifyError })
     setBusy(false)
     if (verifyError) {
+      // No connection is not a wrong code, and must not be reported as one.
+      if (isNetworkFailure(verifyError)) {
+        setError(t('needsConnection'))
+        return
+      }
       // Wrong, expired and already-used all come back from the server as the same refusal, so
       // the screen names all three and says what to do about it.
       setError(`${t('invalidOtp')} ${t('otpUseNewest')}`)

@@ -345,8 +345,13 @@ const styles = themedStyles(() => StyleSheet.create({
   rollItem: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, lineHeight: 34, color: theme.color.onInk, textAlign: 'center', marginTop: 4 },
   body: { textAlign: 'center', marginTop: 10 },
-  elfie: { marginTop: 18, alignItems: 'center' },
-  actions: { marginTop: 'auto', alignSelf: 'stretch' },
+  /*
+   * Elfie sits in the middle of whatever room is left between the words and the button, not a fixed
+   * distance under them: with a one-line message that fixed distance put her up against the text,
+   * and her float lifted her over it. The gap is a minimum, so a taller message pushes her down.
+   */
+  elfie: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: 24, minHeight: 150 },
+  actions: { marginTop: 12, alignSelf: 'stretch' },
   pips: { flexDirection: 'row', gap: 10, height: 104, alignItems: 'center', justifyContent: 'center' },
   pip: { width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(255,255,255,.14)' },
   pipOn: { backgroundColor: theme.color.flame },

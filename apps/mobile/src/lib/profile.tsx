@@ -9,10 +9,11 @@ import { useSession } from './session'
 import { translate, type StringKey } from './i18n'
 import { log } from './log'
 import { clearLocalData, getMeta, setMeta, META_TODAY } from '../db/database'
-import { localStreak, ministryToday, todayIsStale, unlockDueDays } from '../data/repository'
+import { contentCounts, localStreak, ministryToday, todayIsStale, unlockDueDays } from '../data/repository'
 import { oldestPendingAt, pendingCount, retryStuck, stuckCount } from '../sync/outbox'
 import { unsyncedDays as daysWaiting } from './sync-overdue'
-import { flushSoon, isOnline, syncNow } from '../sync/sync'
+import { flushSoon, isOnline, syncNow, type SyncResult } from '../sync/sync'
+import { sendingBlocked } from '../sync/send-gate'
 import { isServerRefusal, REQUEST_TIMEOUT_MS, serial, settle, timeoutSignal, withPending } from './offline'
 import { flushPreferences } from './notification-prefs'
 import { queueExistingMarks } from '../data/reader'
@@ -20,6 +21,7 @@ import { registerForPushNotifications } from './notifications'
 import { clearLocalLadder, onLadderRefreshRequested, rescheduleLocalLadder } from './local-notifications'
 import { clearDeviceState } from './device-sync'
 import { useAudit } from './audit'
+import { useSimulated } from './simulated'
 
 export interface ProfileRow {
   id: string
@@ -69,10 +71,17 @@ interface ProfileValue {
    * sync has just filled an empty phone.
    */
   contentVersion: number
+  /**
+   * The first sync of this run of the app has finished, whether or not it got anywhere. What is
+   * still wrong after it is what a connection has to fix, so it is the moment to look.
+   */
+  startupSynced: boolean
+  /** Devotion days on the phone; null until it has been counted. Zero means nothing has downloaded yet. */
+  contentDays: number | null
   /** Gives the stuck writes another go and syncs at once. */
   retryStuck: () => Promise<void>
   refresh: () => Promise<void>
-  sync: (options?: { force?: boolean; full?: boolean }) => Promise<void>
+  sync: (options?: { force?: boolean; full?: boolean }) => Promise<SyncResult>
   t: (key: StringKey, vars?: Record<string, string | number>) => string
   language: Language
 }
@@ -99,9 +108,17 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [stuck, setStuck] = useState(0)
   const [waitingDays, setWaitingDays] = useState(0)
   const [loading, setLoading] = useState(true)
+  /** Whose profile has been looked for on the phone: until it is the signed-in member's, "no profile" is not yet an answer. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [startupSynced, setStartupSynced] = useState(false)
+  const [contentDays, setContentDays] = useState<number | null>(null)
   /** Bumped whenever the ladder should be re-planned: after every refresh, and when a switch changes. */
   const [planVersion, setPlanVersion] = useState(0)
   const audit = useAudit()
+  /** The developer tools can pretend changes have waited for days, or that the study never downloaded. */
+  const simulated = useSimulated()
+  const shownWaitingDays = simulated?.unsentDays ?? waitingDays
+  const shownContentDays = simulated?.emptyStudy ? 0 : contentDays
 
   const profileRef = useRef<ProfileRow | null>(null)
   const applyProfile = useCallback((next: ProfileRow | null) => {
@@ -139,7 +156,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         const id = profileRef.current?.id
         const sent = await stored(readPending)
         if (!id || !sent) return
-        if (!(await isOnline())) return
+        if (sendingBlocked() || !(await isOnline())) return
 
         const timer = timeoutSignal(REQUEST_TIMEOUT_MS)
         let failure: { message?: string; code?: string } | null = null
@@ -264,7 +281,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setTodayStale(await todayIsStale())
   }, [])
 
-  const refresh = useCallback(async () => {
+  const refreshNow = useCallback(async () => {
     if (!session) {
       applyProfile(null)
       setStreak(null)
@@ -323,11 +340,24 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setQueued(owed - retired)
     setStuck(retired)
     setWaitingDays(daysWaiting(await oldestPendingAt()))
+    setContentDays((await contentCounts().catch(() => null))?.days ?? null)
     setLoading(false)
     setPlanVersion((v) => v + 1)
 
     if (current) void reconcile(session.user.id)
   }, [session, applyProfile, reconcile, readPending, stored, settleToday])
+
+  /*
+   * The same, and then says whose profile was looked for — even when it failed, so a screen waiting on
+   * it is never left waiting for good.
+   */
+  const refresh = useCallback(async () => {
+    try {
+      await refreshNow()
+    } finally {
+      if (session) setLoadedFor(session.user.id)
+    }
+  }, [refreshNow, session])
 
   const sync = useCallback(async (options: { force?: boolean; full?: boolean } = {}) => {
     // What this phone owes the server goes first, so a pull cannot hand back an older answer.
@@ -339,6 +369,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       await settleToday()
     }
     await refresh()
+    return result
   }, [refresh, pushPending])
 
   useEffect(() => {
@@ -348,6 +379,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         // Highlights and bookmarks made before they synced go up once, with the first sync.
         await queueExistingMarks().catch(() => {})
         await sync({ force: true })
+        setStartupSynced(true)
       }
     })()
     // `sync` depends on `refresh`, which depends on the session; running on session
@@ -440,12 +472,20 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       profile,
       updateProfile,
       streak: shownStreak,
-      loading,
+      /*
+       * Not "loaded" while the session is still being restored, or while the signed-in member's profile
+       * has not yet been read from the phone. Reporting it earlier let a screen see a signed-in member
+       * with no profile for a few milliseconds and send them to onboarding, which asks Telegram to send
+       * a join code the moment it opens.
+       */
+      loading: loading || sessionLoading || (session !== null && loadedFor !== session.user.id),
       today,
       todayStale,
       queued,
       stuck,
-      unsyncedDays: waitingDays,
+      unsyncedDays: shownWaitingDays,
+      startupSynced,
+      contentDays: shownContentDays,
       contentVersion: planVersion,
       retryStuck: async () => {
         await retryStuck()
@@ -456,7 +496,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       language,
       t: (key, vars) => translate(key, language, vars),
     }),
-    [profile, updateProfile, shownStreak, loading, today, todayStale, queued, stuck, waitingDays, planVersion, refresh, sync, language],
+    [profile, updateProfile, shownStreak, loading, sessionLoading, session, loadedFor, today, todayStale, queued, stuck, shownWaitingDays, startupSynced, shownContentDays, planVersion, refresh, sync, language],
   )
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>

@@ -22,6 +22,7 @@ export type IconName =
   | 'sliders'
   | 'columns'
   | 'compare'
+  | 'commentary'
   | 'quote'
   | 'heart'
   | 'link'
@@ -162,6 +163,14 @@ export function Icon({
       )}
 
       {/* Two arrows passing each other — put two versions side by side. */}
+      {/* A speech bubble with lines of text: the commentary on a chapter. */}
+      {name === 'commentary' && (
+        <>
+          <Path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.2 3.6a.6.6 0 0 1-1-.46V16h0A2.5 2.5 0 0 1 4 13.5z" {...common} />
+          <Path d="M8 8h8M8 11.5h5" {...common} />
+        </>
+      )}
+
       {name === 'compare' && (
         <>
           <Path d="M8 3 4 7l4 4" {...common} />

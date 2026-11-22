@@ -1,5 +1,7 @@
 import { log } from '../lib/log'
 import { refreshStore } from '../db/webStore'
+import { sendingBlocked } from './send-gate'
+import { simulatedOffline } from '../lib/simulated'
 
 /**
  * Web's "sync" is just a refetch — there is no outbox to flush, since every write
@@ -22,6 +24,7 @@ let lastCompleted = 0
 export const MIN_AUTO_SYNC_MS = 30_000
 
 export async function isOnline(): Promise<boolean> {
+  if (simulatedOffline()) return false
   return typeof navigator === 'undefined' ? true : navigator.onLine
 }
 
@@ -44,6 +47,8 @@ export function syncNow(options: { force?: boolean; full?: boolean } = {}): Prom
 }
 
 async function run(): Promise<SyncResult> {
+  // Same rule as the phone's: no one to ask as while the sign-in has ended.
+  if (sendingBlocked()) return { ok: false, flushed: 0, pulled: 0, today: null, reason: 'signed-out' }
   try {
     const s = await refreshStore()
     return { ok: true, flushed: 0, pulled: s.days.length, today: s.today }

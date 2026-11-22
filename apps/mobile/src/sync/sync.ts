@@ -8,6 +8,8 @@ import {
 } from '../db/database'
 import { countsAgainstItem, type ClientError } from '../lib/offline'
 import { pending, recordFailure, reject, remove } from './outbox'
+import { sendingBlocked } from './send-gate'
+import { simulatedOffline } from '../lib/simulated'
 
 /**
  * One sync: flush what we owe the server, then pull what changed.
@@ -37,6 +39,7 @@ let lastCompleted = 0
 export const MIN_AUTO_SYNC_MS = 30_000
 
 export async function isOnline(): Promise<boolean> {
+  if (simulatedOffline()) return false
   try {
     const state = await Network.getNetworkStateAsync()
     return Boolean(state.isConnected && state.isInternetReachable !== false)
@@ -57,14 +60,33 @@ export function syncNow(options: { force?: boolean; full?: boolean } = {}): Prom
     })
   }
 
-  inFlight = run(options.full ?? false).finally(() => {
-    inFlight = null
-    lastCompleted = Date.now()
-  })
+  const started = Date.now()
+  log.info('sync', 'sync started', { force: options.force ?? false, full: options.full ?? false })
+  inFlight = run(options.full ?? false)
+    .then((result) => {
+      log.info('sync', result.ok ? 'sync finished' : 'sync did not finish', {
+        ms: Date.now() - started,
+        flushed: result.flushed,
+        pulled: result.pulled,
+        reason: result.reason ?? null,
+        today: result.today,
+      })
+      return result
+    })
+    .finally(() => {
+      inFlight = null
+      lastCompleted = Date.now()
+    })
   return inFlight
 }
 
 async function run(full: boolean): Promise<SyncResult> {
+  if (sendingBlocked()) {
+    log.info('sync', 'sign-in has ended; keeping everything on the phone until it is renewed')
+    return {
+      ok: false, flushed: 0, pulled: 0, today: await getMeta(META_TODAY), reason: 'signed-out',
+    }
+  }
   if (!(await isOnline())) {
     log.info('sync', 'offline; staying with local data')
     return {
@@ -115,7 +137,7 @@ export function flushSoon(delayMs = 3000): void {
   flushTimer = setTimeout(() => {
     flushTimer = null
     void (async () => {
-      if (!(await isOnline())) return
+      if (sendingBlocked() || !(await isOnline())) return
       try {
         await flush()
       } catch (error) {

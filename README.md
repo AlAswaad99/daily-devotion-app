@@ -113,7 +113,7 @@ Sign in as the dev account, or create your own with the join code.
 Applying a migration means resetting the local database, which wipes every
 account. This does the reset, re-imports the content, and gives the dev account
 three weeks of realistic history — a streak, some reflections, a favourite, and
-yesterday left unread so the repair offer is eligible:
+yesterday left unread so the streak is on hold and the Restore offer shows:
 
 ```bash
 pnpm dev:reset

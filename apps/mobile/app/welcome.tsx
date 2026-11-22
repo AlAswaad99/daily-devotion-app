@@ -29,7 +29,7 @@ import { useScheme } from '../src/lib/theme-provider'
 export default function Welcome() {
   /* Re-render when the colour theme or scheme changes. */
   useScheme()
-  const { session } = useSession()
+  const { session, lapsed } = useSession()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const [language, setLanguage] = useState<Language>('am')
@@ -41,8 +41,9 @@ export default function Welcome() {
     })
   }, [])
 
-  // Already signed in: the tab gate decides between onboarding and the app.
-  if (session && !audit.noRedirect) return <Redirect href="/" />
+  // Already signed in: the tab gate decides between onboarding and the app. A sign-in the server has
+  // ended is not one: this is where the member signs in again.
+  if (session && !lapsed && !audit.noRedirect) return <Redirect href="/" />
 
   const chooseLanguage = (next: Language) => {
     setLanguage(next)

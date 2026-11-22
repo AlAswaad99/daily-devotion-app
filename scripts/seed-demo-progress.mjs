@@ -5,9 +5,9 @@
  * directly, so what you see is what the app would have produced: `sync_outbox`
  * decides each method, and the streak is recomputed by the server.
  *
- * Yesterday is deliberately left unread. With today complete, that makes the
- * `double_up` repair genuinely eligible, so the repair offer on the streak screen
- * can be seen rather than imagined.
+ * Yesterday is deliberately left unread. After a streak of seven or more, that puts the
+ * streak on hold with restores to spend, so the Restore offer on the streak screen can be
+ * seen rather than imagined (docs/STREAK.md has the rules).
  *
  *   node scripts/seed-demo-progress.mjs
  */
@@ -109,4 +109,4 @@ const result = await rpc('sync_outbox', {
 
 console.log(`applied ${result.applied} item(s)`)
 console.log(`streak: ${result.streak.current} current, ${result.streak.best} best`)
-console.log(`left ${yesterday} unread on purpose, so the repair offer is eligible`)
+console.log(`left ${yesterday} unread on purpose, so the Restore offer is shown`)

@@ -51,6 +51,26 @@ export function isServerRefusal(error: ClientError | null | undefined): boolean 
   return typeof code === 'string' && /^(22|23|42)/.test(code)
 }
 
+/** The shape of an error from the auth client, which adds a name and a status to the message. */
+export interface NetworkError {
+  message?: string | undefined
+  name?: string | undefined
+  status?: number | undefined
+}
+
+/**
+ * Whether an error is the connection failing — no network, a dropped or timed-out request — as opposed
+ * to the server answering. A screen that needs the server says "turn on your data" for this, and does
+ * not blame whatever the member typed.
+ */
+export function isNetworkFailure(error: NetworkError | null | undefined): boolean {
+  if (!error) return false
+  if (error.name === 'AuthRetryableFetchError' || error.name === 'AbortError' || error.status === 0) return true
+  return /network request failed|failed to fetch|fetch failed|network error|load failed|timed out|aborted/i.test(
+    error.message ?? '',
+  )
+}
+
 /**
  * Whether a failed send should count as an attempt against the queued items.
  *

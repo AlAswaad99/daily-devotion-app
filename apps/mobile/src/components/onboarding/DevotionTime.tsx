@@ -322,7 +322,8 @@ const styles = themedStyles(() => StyleSheet.create({
     borderRadius: theme.radius.md + 3.5,
     borderWidth: 3.5,
     borderColor: theme.color.accentBright,
-    ...theme.shadow.cta,
+    /* No drop shadow: on Android an elevation under a see-through ring paints a second, fainter
+       stroke on its inside edge. The outline is the whole of the selection. */
   },
   cardTime: {
     fontSize: 12.5,

@@ -9,10 +9,17 @@
 
 /** Only books that actually have a visible day. A future book has none. */
 export const BOOKS_SQL = `
-  select b.id, b.sequence, b.title_en, b.title_am
+  select b.id, b.round_id, b.sequence, b.title_en, b.title_am
   from books b
   where exists (select 1 from devotion_days d where d.book_id = b.id)
   order by b.sequence
+`
+
+/** The rounds on the phone, oldest first: the folders the Reflections tab keeps a series' writing in. */
+export const ROUNDS_SQL = `
+  select r.id, r.phase_code, r.round_code, r.main_verse_en, r.main_verse_am, r.starts_on
+  from rounds r
+  order by r.starts_on is null, r.starts_on, r.phase_code, r.round_code
 `
 
 /**

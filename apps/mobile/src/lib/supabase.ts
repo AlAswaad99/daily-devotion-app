@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import Constants from 'expo-constants'
 import { createClient } from '@supabase/supabase-js'
 import { log } from './log'
+import { toolsFetch } from './simulated'
 
 const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
@@ -54,4 +55,7 @@ export const supabase = createClient(supabaseUrl, anonKey, {
     persistSession: true,
     detectSessionInUrl: false,
   },
+  // A build with the developer tools logs every request and can simulate a bad connection; any other
+  // build leaves this out and uses the real `fetch`.
+  ...(toolsFetch ? { global: { fetch: toolsFetch } } : {}),
 })

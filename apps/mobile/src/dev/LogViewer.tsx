@@ -9,12 +9,14 @@ import { alert } from '../lib/alert'
 import type { LogEntry, LogLevel } from '../lib/log'
 import { theme, themedStyles } from '../lib/theme'
 import { useScheme } from '../lib/theme-provider'
-import { clearEntries, entriesAsText, useLogEntries } from './log-buffer'
+import { clearEntries, clock, entriesAsText, sinceStart, useLogEntries } from './log-buffer'
+import { shareLogs } from './share-logs'
 
 /**
- * What the app has been doing, newest first: sync, sign-in, completions, errors. Recorded only in a
- * build with the developer tools, only in memory, and gone when the app closes. Anything a member
- * wrote and anything secret is already scrubbed before it gets here (see `lib/log.ts`).
+ * What the app has been doing, newest first: requests, sync, sign-in, screens, errors. Recorded only in a
+ * build with the developer tools. The last few thousand lines are shown here; the whole run is in a file
+ * (see `log-buffer.ts`), and "share all" sends that. Anything a member wrote and anything secret is
+ * already scrubbed before it gets here (see `lib/log.ts`).
  */
 const LEVELS: Array<LogLevel | 'all'> = ['all', 'info', 'warn', 'error']
 const COLOUR: Record<LogLevel, string> = { info: '#9fb28a', warn: '#F6BC45', error: '#E8643C' }
@@ -44,6 +46,12 @@ export default function LogViewer() {
     alert('Copied', `${shown.length} entries are on the clipboard.`)
   }
 
+  const share = async () => {
+    const outcome = await shareLogs('current')
+    if (outcome === 'copied') alert('Copied', 'This device cannot share a file, so the log is on the clipboard.')
+    else if (outcome === 'failed') alert('Could not share', 'Something went wrong sharing the log.')
+  }
+
   return (
     <View style={styles.screen}>
       <InkBackdrop variant="streak" />
@@ -59,6 +67,7 @@ export default function LogViewer() {
           {LEVELS.map((l) => (
             <Chip key={l} label={l} on={level === l} onPress={() => setLevel(l)} />
           ))}
+          <Chip label="share all" onPress={() => void share()} />
           <Chip label="copy" onPress={() => void copy()} />
           <Chip label="clear" onPress={clearEntries} />
         </View>
@@ -82,11 +91,11 @@ export default function LogViewer() {
 }
 
 function Row({ entry, open, onPress }: { entry: LogEntry; open: boolean; onPress: () => void }) {
-  const time = new Date(entry.at).toISOString().slice(11, 23)
+  const time = clock(entry.at).slice(11, 23)
   return (
     <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
       <Text style={styles.line}>
-        <Text style={styles.time}>{time} </Text>
+        <Text style={styles.time}>{time} {sinceStart(entry.at)} </Text>
         <Text style={{ color: COLOUR[entry.level] }}>{entry.level.toUpperCase()} </Text>
         <Text style={styles.scope}>[{entry.scope}] </Text>
         {entry.message}

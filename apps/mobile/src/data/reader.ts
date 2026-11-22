@@ -1,3 +1,4 @@
+import { parsePosition, type ReadPosition } from '../lib/read-position'
 import { getDatabase, getMeta, setMeta } from '../db/database'
 import { enqueue } from '../sync/outbox'
 import { flushSoon } from '../sync/sync'
@@ -132,4 +133,17 @@ export async function readerFontScale(): Promise<number> {
 
 export async function setReaderFontScale(scale: number): Promise<void> {
   await setMeta(FONT_KEY, String(Math.min(Math.max(scale, 0.9), 1.6)))
+}
+
+/* ------------------------------------------------------------------ where you left off */
+
+const POSITION_KEY = (code: string) => `reader.position.${code}`
+
+/** Each translation remembers its own place: the English Bible and the Amharic one may be elsewhere. */
+export async function loadReadPosition(code: string): Promise<ReadPosition | null> {
+  return parsePosition(await getMeta(POSITION_KEY(code)))
+}
+
+export async function saveReadPosition(code: string, position: ReadPosition): Promise<void> {
+  await setMeta(POSITION_KEY(code), JSON.stringify(position))
 }

@@ -243,9 +243,40 @@ export async function completeDay(day: {
 
 export interface LocalBook {
   id: string
+  round_id: string | null
   sequence: number
   title_en: string
   title_am: string
+}
+
+export interface LocalRound {
+  id: string
+  phase_code: string
+  round_code: string
+  main_verse_en: string
+  main_verse_am: string
+  starts_on: string | null
+}
+
+/** Every round the server sent, oldest first. */
+export async function getRounds(): Promise<LocalRound[]> {
+  const s = await getStore()
+  return s.rounds
+    .map((r) => ({
+      id: r.id as string,
+      phase_code: String(r.phase_code ?? ''),
+      round_code: String(r.round_code ?? ''),
+      main_verse_en: String(r.main_verse_en ?? ''),
+      main_verse_am: String(r.main_verse_am ?? ''),
+      starts_on: (r.starts_on as string | null | undefined) ?? null,
+    }))
+    .sort(
+      (a, b) =>
+        Number(a.starts_on === null) - Number(b.starts_on === null) ||
+        String(a.starts_on).localeCompare(String(b.starts_on)) ||
+        a.phase_code.localeCompare(b.phase_code) ||
+        a.round_code.localeCompare(b.round_code),
+    )
 }
 
 export async function getBooks(): Promise<LocalBook[]> {
@@ -256,6 +287,7 @@ export async function getBooks(): Promise<LocalBook[]> {
     .sort((a, b) => (a.sequence as number) - (b.sequence as number))
     .map((b) => ({
       id: b.id as string,
+      round_id: (b.round_id as string | null | undefined) ?? null,
       sequence: b.sequence as number,
       title_en: b.title_en as string,
       title_am: b.title_am as string,

@@ -3,6 +3,7 @@ import { log } from './log'
 import { isServerRefusal, REQUEST_TIMEOUT_MS, settle, timeoutSignal } from './offline'
 import { getMeta, setMeta } from '../db/database'
 import { isOnline } from '../sync/sync'
+import { sendingBlocked } from '../sync/send-gate'
 
 /**
  * The member's notification switches, local first.
@@ -58,7 +59,7 @@ export async function flushPreferences(): Promise<void> {
   try {
     for (;;) {
       const sent = await read(PENDING)
-      if (!sent || !(await isOnline())) return
+      if (!sent || sendingBlocked() || !(await isOnline())) return
 
       const { data: session } = await supabase.auth.getSession()
       const userId = session.session?.user.id

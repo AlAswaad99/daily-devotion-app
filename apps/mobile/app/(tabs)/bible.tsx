@@ -3,6 +3,7 @@ import {
   ActivityIndicator, BackHandler, FlatList, Platform, Pressable, StyleSheet, Text, View,
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Language } from '@abide/domain'
@@ -20,9 +21,11 @@ import {
   bookName, chapterCount, chapterVerses, listTranslations, openExternally,
   translationFor, type Translation, type Verse,
 } from '../../src/lib/scripture'
+import { CommentarySheet } from '../../src/components/CommentarySheet'
+import { commentaryChapters } from '../../src/lib/commentary'
 import {
-  isBookmarked, listHighlights, setHighlight, readerFontScale, setReaderFontScale,
-  toggleBookmark,
+  isBookmarked, listHighlights, loadReadPosition, saveReadPosition, setHighlight, readerFontScale,
+  setReaderFontScale, toggleBookmark,
 } from '../../src/data/reader'
 import { useScheme } from '../../src/lib/theme-provider'
 import type { StringKey } from '../../src/lib/i18n'
@@ -82,12 +85,16 @@ export default function Bible() {
   const [translation, setTranslation] = useState<Translation | null>(null)
   const [translationCount, setTranslationCount] = useState(1)
   const [loading, setLoading] = useState(true)
-  const [book, setBook] = useState(43)
+  /* Genesis 1 is only where a brand-new install starts; after that, wherever you stopped. */
+  const [book, setBook] = useState(1)
   const [chapter, setChapter] = useState(1)
   const [chapters, setChapters] = useState(0)
   const [verses, setVerses] = useState<Verse[]>([])
   const [highlights, setHighlights] = useState<Map<number, HighlightColour>>(new Map())
   const [bookmarked, setBookmarked] = useState(false)
+  /* The commentary on this chapter: whether there is any, and whether its sheet is up. */
+  const [hasCommentary, setHasCommentary] = useState(false)
+  const [commentaryOpen, setCommentaryOpen] = useState(false)
   /** This chapter's verse notes, for the markers and the notes behind a selection. */
   const [verseNotes, setVerseNotes] = useState<Note[]>([])
   /** The verses being worked on: the first tap anchors, later taps stretch the range. */
@@ -122,14 +129,65 @@ export default function Bible() {
    * arriving from a cross-reference most needs to see which chapter they landed in.
    */
   const jumpedAt = useRef(0)
+  /* The verse at the top of the screen, as state so that stopping scrolling saves it. */
+  const [scrolledVerse, setScrolledVerse] = useState(1)
+
+  /*
+   * Where you left off. On the first open of the day's session — and only when no link has said
+   * where to go — the reader returns to the place this translation was last read at: book,
+   * chapter and the verse that was at the top of the screen. Until that has been looked for,
+   * nothing is saved, so the default never overwrites a real place.
+   */
+  const [positionReady, setPositionReady] = useState(false)
+  /** The place to go back to, until the chapter it is in has been shown and scrolled to. */
+  const [resume, setResume] = useState<{ book: number; chapter: number; verse: number } | null>(null)
+  /** Which chapter the verses on screen belong to, so a stale list is never scrolled to a verse of another. */
+  const [shown, setShown] = useState('')
+  const restored = useRef(false)
+  const topVerse = useRef(1)
 
   useEffect(() => {
     void (async () => {
-      setTranslation(await translationFor(readerLanguage))
+      const found = await translationFor(readerLanguage)
       setScale(await readerFontScale())
+      // Only once the member's own reader language is known: before that it is a guess.
+      if (found && profile && !restored.current) {
+        restored.current = true
+        if (!params.book) {
+          const place = await loadReadPosition(found.code)
+          if (place) {
+            setBook(place.book)
+            setChapter(place.chapter)
+            if (place.verse > 1) setResume(place)
+          }
+        }
+        setPositionReady(true)
+      }
+      // After the place is known, so that the chapter first shown is the right one.
+      setTranslation(found)
       setLoading(false)
     })()
-  }, [readerLanguage])
+    // `params.book` is read once, on the first open: later links are handled where they are applied.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readerLanguage, profile?.id])
+
+  /* A new chapter starts at its top, until scrolling says otherwise. */
+  useEffect(() => {
+    const back = resume && resume.book === book && resume.chapter === chapter ? resume.verse : 1
+    topVerse.current = back
+    setScrolledVerse(back)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book, chapter])
+
+  /* Remember the place: straight away for a new chapter, after a pause for scrolling within one. */
+  useEffect(() => {
+    if (!positionReady || !translation) return
+    const code = translation.code
+    const timer = setTimeout(() => {
+      void saveReadPosition(code, { book, chapter, verse: topVerse.current })
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [positionReady, translation, book, chapter, scrolledVerse])
 
   useEffect(() => {
     void listTranslations().then((all) => setTranslationCount(all.length))
@@ -163,6 +221,7 @@ export default function Bible() {
       listVerseNotes(book, chapter).catch(() => [] as Note[]),
     ])
     setVerses(rows)
+    setShown(`${book}:${chapter}`)
     setChapters(count)
     setHighlights(marks)
     setBookmarked(mark)
@@ -179,6 +238,24 @@ export default function Bible() {
       void load()
     }, [load]),
   )
+
+  useEffect(() => {
+    let live = true
+    void commentaryChapters(book).then((list) => live && setHasCommentary(list.includes(chapter)))
+    return () => {
+      live = false
+    }
+  }, [book, chapter])
+
+  /* The arrows follow the tab bar: above it while it shows, down at the screen's edge once it has gone. */
+  const reduced = useReducedMotion()
+  const arrowShift = useSharedValue(0)
+  useEffect(() => {
+    const gone = theme.layout.navClearance - 12 - (insets.bottom + 18)
+    const to = navVisible ? 0 : gone
+    arrowShift.value = reduced ? to : withTiming(to, { duration: 400, easing: Easing.bezier(0.4, 0, 0.2, 1) })
+  }, [navVisible, insets.bottom, reduced, arrowShift])
+  const arrowsShift = useAnimatedStyle(() => ({ transform: [{ translateY: arrowShift.value }] }))
 
   /* Drive the shared switch while this tab is showing. */
   useEffect(() => {
@@ -244,6 +321,36 @@ export default function Bible() {
     ]
     return () => timers.forEach(clearTimeout)
   }, [target, verses])
+
+  /* Back to the verse you were reading: the chapter's rows must exist before there is a place to scroll to. */
+  useEffect(() => {
+    if (resume === null || verses.length === 0 || shown !== `${resume.book}:${resume.chapter}`) return
+    const index = verses.findIndex((v) => v.verse === resume.verse)
+    setResume(null)
+    if (index <= 0) return
+    const timers = [
+      setTimeout(() => list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 }), 60),
+      setTimeout(() => {
+        jumpedAt.current = Date.now()
+        list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 })
+      }, 400),
+    ]
+    // Not cleaned up on purpose: this runs once, and clearing it would cancel the jump itself.
+    void timers
+  }, [resume, verses, shown])
+
+  /* Which verse is at the top, for remembering the place. */
+  const viewable = useRef(({ viewableItems }: { viewableItems: Array<{ item: Verse }> }) => {
+    const first = viewableItems.reduce<number | null>(
+      (min, v) => (min === null || v.item.verse < min ? v.item.verse : min),
+      null,
+    )
+    if (first !== null) {
+      topVerse.current = first
+      setScrolledVerse(first)
+    }
+  }).current
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current
 
   const clearSelection = () => {
     setAnchor(null)
@@ -434,20 +541,6 @@ export default function Bible() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('readerCompare')}
-            hitSlop={8}
-            onPress={openCompare}
-            style={[styles.iconButton, translationCount < 2 && styles.iconButtonDim]}
-          >
-            <Icon
-              name="compare"
-              size={18}
-              colour={translationCount < 2 ? theme.color.inkFaint : theme.color.inkMuted}
-            />
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
             accessibilityLabel={t('readerOptions')}
             hitSlop={8}
             onPress={() => optionsSheet.current?.present()}
@@ -474,10 +567,35 @@ export default function Bible() {
             <Icon name="chevronDown" size={18} colour={theme.color.accent} />
           </Pressable>
 
-          <View style={styles.steps}>
-            <Step label="‹" onPress={() => step(-1)} accessibilityLabel={t('readerPrevious')} />
-            <Step label="›" onPress={() => step(1)} accessibilityLabel={t('readerNext')} />
+          {/*
+            * The two tools that are about this passage and this translation, opposite the title and
+            * just under the settings above: outlined round buttons, so they read as a different kind
+            * of control from the bare theme and text-size icons.
+            */}
+          <View style={styles.tools}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('readerCompare')}
+              hitSlop={6}
+              onPress={openCompare}
+              style={[styles.toolButton, translationCount < 2 && styles.iconButtonDim]}
+            >
+              <Icon name="compare" size={17} colour={theme.color.accentDeep} />
+            </Pressable>
+
+            {hasCommentary && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('commentaryIconLabel')}
+                hitSlop={6}
+                onPress={() => setCommentaryOpen(true)}
+                style={[styles.toolButton, styles.toolButtonOn]}
+              >
+                <Icon name="commentary" size={17} colour={theme.color.accentBright} />
+              </Pressable>
+            )}
           </View>
+
         </View>
 
         {/* The translation's name stays on the page, under the title, as attribution. */}
@@ -520,21 +638,8 @@ export default function Bible() {
           }
         }}
         scrollEventThrottle={32}
-        ListFooterComponent={
-          /* The same two steps as the header, for whoever reaches the end of a chapter. */
-          <View style={styles.footer}>
-            <Pressable accessibilityRole="button" onPress={() => step(-1)} style={styles.pager}>
-              <Text style={[styles.pagerText, { fontFamily: f.label }]}>
-                ← {t('readerPrevious')}
-              </Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => step(1)} style={styles.pager}>
-              <Text style={[styles.pagerText, { fontFamily: f.label }]}>
-                {t('readerNext')} →
-              </Text>
-            </Pressable>
-          </View>
-        }
+        onViewableItemsChanged={viewable}
+        viewabilityConfig={viewabilityConfig}
         extraData={[selection, verseNotes, highlights]}
         renderItem={({ item }) => {
           const marked = verseNotes.filter((n) => coversVerse(n, book, chapter, item.verse))
@@ -601,6 +706,22 @@ export default function Bible() {
       />
       </View>
       </GestureDetector>
+
+      {/*
+        * The chapter arrows, always within reach: one on each side, just above the tab bar, and
+        * following it down when it slides away. There is no "previous" in Genesis 1 and no "next"
+        * in Revelation 22. They give way to the action bar while verses are selected.
+        */}
+      {selection === null && (
+        <Animated.View style={[styles.arrows, { bottom: theme.layout.navClearance - 12 }, arrowsShift]} pointerEvents="box-none">
+          {book === 1 && chapter === 1 ? <View /> : (
+            <Arrow glyph="‹" label={t('readerPrevious')} onPress={() => step(-1)} />
+          )}
+          {book === 66 && chapters > 0 && chapter >= chapters ? <View /> : (
+            <Arrow glyph="›" label={t('readerNext')} onPress={() => step(1)} />
+          )}
+        </Animated.View>
+      )}
 
       {selection !== null && (
         <View style={[styles.actionBar, { bottom: insets.bottom + 14 }]}>
@@ -679,6 +800,23 @@ export default function Bible() {
         onClose={() => setChoosingNote(null)}
       />
 
+      <CommentarySheet
+        visible={commentaryOpen}
+        language={language}
+        readerLanguage={readerLanguage}
+        book={book}
+        chapter={chapter}
+        verse={scrolledVerse}
+        onClose={() => setCommentaryOpen(false)}
+        onOpen={() => {
+          setCommentaryOpen(false)
+          router.push({
+            pathname: '/commentary',
+            params: { book: String(book), chapter: String(chapter), verse: String(scrolledVerse) },
+          })
+        }}
+      />
+
       <ReaderSheet
         ref={optionsSheet}
         variant="options"
@@ -690,6 +828,7 @@ export default function Bible() {
         book={book}
         chapter={chapter}
         onNavigate={() => {}}
+        onSearch={() => {}}
         bookmarked={bookmarked}
         onToggleBookmark={async () => setBookmarked(await toggleBookmark(book, chapter))}
       />
@@ -697,6 +836,7 @@ export default function Bible() {
       <ReaderSheet
         ref={navSheet}
         variant="navigate"
+        onSearch={() => router.push({ pathname: '/bible-search', params: { book: String(book) } })}
         language={language}
         readerLanguage={readerLanguage}
         translation={translation}
@@ -719,24 +859,16 @@ export default function Bible() {
 }
 
 /** One of the two ink circles beside the chapter title. */
-function Step({
-  label,
-  onPress,
-  accessibilityLabel,
-}: {
-  label: string
-  onPress: () => void
-  accessibilityLabel: string
-}) {
+function Arrow({ glyph, label, onPress }: { glyph: string; label: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      hitSlop={6}
-      style={({ pressed }) => [styles.step, pressed && styles.stepPressed]}
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={({ pressed }) => [styles.arrow, pressed && styles.arrowPressed]}
       onPress={onPress}
     >
-      <Text style={styles.stepGlyph}>{label}</Text>
+      <Text style={styles.arrowGlyph}>{glyph}</Text>
     </Pressable>
   )
 }
@@ -767,19 +899,40 @@ const styles = themedStyles(() => StyleSheet.create({
 
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   versionLine: { marginTop: 4 },
-  titleButton: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  titleText: { flexShrink: 1 },
-  steps: { flexDirection: 'row', gap: 8 },
-  step: {
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toolButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: theme.color.selected,
+    borderWidth: 1.5,
+    borderColor: theme.color.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepPressed: { opacity: 0.8 },
-  stepGlyph: { fontSize: 19, lineHeight: 22, color: theme.color.accentBright },
+  toolButtonOn: { backgroundColor: theme.color.selected, borderColor: theme.color.selected },
+  titleButton: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleText: { flexShrink: 1 },
+  /* The chapter arrows: one on each side, floating above the tab bar. */
+  arrows: {
+    position: 'absolute',
+    left: 18,
+    right: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 5,
+  },
+  arrow: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: theme.color.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...theme.shadow.cardBig,
+  },
+  arrowPressed: { opacity: 0.8 },
+  arrowGlyph: { fontSize: 26, lineHeight: 29, color: theme.color.accentBright },
 
   swipeArea: { flex: 1 },
   page: { paddingTop: 6, paddingHorizontal: 26, paddingBottom: theme.layout.navClearance },
@@ -843,20 +996,4 @@ const styles = themedStyles(() => StyleSheet.create({
    */
   verseNumber: { fontSize: 11, color: theme.color.accent },
   verseText: { color: theme.color.verseText },
-
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 26,
-    gap: 12,
-  },
-  pager: {
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: theme.radius.pillSoft,
-    borderWidth: 1,
-    borderColor: theme.color.line,
-    backgroundColor: theme.color.surface,
-  },
-  pagerText: { fontSize: 13, color: theme.color.accent },
 }))

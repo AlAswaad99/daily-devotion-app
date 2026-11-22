@@ -47,3 +47,8 @@ The web build keeps no local database: its repository reads the server on load a
 it (`repository.web.ts`, `webStore.ts`). It is online-only by design. It shares the profile
 provider, so settings are still applied instantly, but a completion made on the web needs a
 connection, and the web reader keeps highlights and bookmarks in the browser only.
+
+## The sign-in
+
+How the stored sign-in is kept when the phone cannot renew it, what happens when the server ends it, and the
+one-time "connect for a moment" screen at startup are in [SIGN-IN.md](SIGN-IN.md).

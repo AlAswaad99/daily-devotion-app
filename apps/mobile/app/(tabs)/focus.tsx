@@ -454,7 +454,8 @@ export default function Focus() {
             </Text>
           </Pressable>
 
-          <View style={styles.side} />
+          {/* Nothing goes here. It only keeps the play button centred under the timer. */}
+          <View style={styles.sideSpace} />
         </View>
 
         {/*
@@ -632,6 +633,7 @@ const styles = themedStyles(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sideSpace: { width: 54, height: 54 },
   sideGlyph: { fontSize: 18, lineHeight: 21, color: tint('#d5e0b5') },
   play: {
     width: 84,

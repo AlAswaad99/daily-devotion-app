@@ -44,9 +44,22 @@ export interface LogEntry {
 type Sink = (entry: LogEntry) => void
 let sink: Sink | null = null
 
+/** When this module was first loaded, which is as near as the app gets to "when it started". */
+export const bootedAt = Date.now()
+
+/**
+ * What was logged before the developer tools' recorder was installed: the first modules to load log
+ * before the first screen exists, and those lines are the start of the story. Held only in a build
+ * with the tools (the test is written out so Metro drops it elsewhere), and handed over, then
+ * forgotten, when the recorder arrives.
+ */
+const EARLY_LIMIT = 300
+const early: LogEntry[] | null = process.env.EXPO_PUBLIC_DEV_TOOLS === '1' ? [] : null
+
 /** Where the developer tools record entries. Null (the default) records nothing. */
 export const setLogSink = (next: Sink | null): void => {
   sink = next
+  if (next && early && early.length > 0) early.splice(0).forEach(next)
 }
 
 const text = (value: unknown): string => {
@@ -59,10 +72,11 @@ const text = (value: unknown): string => {
 }
 
 const record = (level: LogLevel, scope: string, message: string, detail: unknown): void => {
-  if (!sink) return
+  if (!sink && !early) return
   const entry: LogEntry = { at: Date.now(), level, scope, message }
   if (detail !== undefined) entry.detail = text(scrub(detail))
-  sink(entry)
+  if (sink) sink(entry)
+  else if (early && early.length < EARLY_LIMIT) early.push(entry)
 }
 
 export const log = {
@@ -87,6 +101,13 @@ export const log = {
     } else {
       console.log(`${stamp()} [${scope}] ${operation} ok`, scrub(result.data))
     }
+  },
+
+  /** Something that went wrong without stopping anything. */
+  warn(scope: string, message: string, detail?: unknown) {
+    record('warn', scope, message, detail)
+    if (!__DEV__) return
+    console.warn(`${stamp()} [${scope}] ${message}`, scrub(detail))
   },
 
   error(scope: string, message: string, detail?: unknown) {

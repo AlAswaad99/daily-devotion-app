@@ -384,9 +384,9 @@ export default function Today() {
           lantern={arrived}
           accessory={accessoryForPart(part)}
           mood={
-            /* Never sad here: a lost streak is met with a patient Elfie, and the words say what to do. */
+            /* A lapse shows on Elfie, gently: quiet and still, no hopping. The words say what to do. */
             state === 'out'
-              ? 'waiting'
+              ? 'sad'
               : complete
                 ? 'pleased'
                 : state === 'low'

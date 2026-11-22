@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countsAgainstItem, isServerRefusal, serial, settle, timeoutSignal, withPending } from '../src/lib/offline'
+import { countsAgainstItem, isNetworkFailure, isServerRefusal, serial, settle, timeoutSignal, withPending } from '../src/lib/offline'
 
 describe('a pending patch', () => {
   it('is laid over the server row, so a stale answer cannot undo an edit', () => {
@@ -77,6 +77,21 @@ describe('serial', () => {
     const run = serial()
     await expect(run(async () => Promise.reject(new Error('no')))).rejects.toThrow('no')
     await expect(run(async () => 'still works')).resolves.toBe('still works')
+  })
+})
+
+describe('telling the connection failing from the server answering', () => {
+  it('knows a request that never arrived', () => {
+    expect(isNetworkFailure({ message: 'Network request failed' })).toBe(true)
+    expect(isNetworkFailure({ message: 'Failed to fetch' })).toBe(true)
+    expect(isNetworkFailure({ name: 'AuthRetryableFetchError', message: 'x', status: 0 })).toBe(true)
+    expect(isNetworkFailure({ name: 'AbortError', message: 'Aborted' })).toBe(true)
+  })
+
+  it('does not mistake an answer for a missing connection', () => {
+    expect(isNetworkFailure({ code: '22023', message: 'join code expired' })).toBe(false)
+    expect(isNetworkFailure({ name: 'AuthApiError', status: 403, message: 'Token has expired or is invalid' })).toBe(false)
+    expect(isNetworkFailure(null)).toBe(false)
   })
 })
 

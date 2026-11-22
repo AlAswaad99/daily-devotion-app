@@ -3,7 +3,7 @@ import {
   type ScriptureRef, type StreakSummary,
 } from '@abide/domain'
 import { getDatabase, getMeta, META_STREAK, META_TODAY } from '../db/database'
-import { BOOKS_SQL, LIBRARY_DAYS_SQL, UNLOCK_DUE_DAYS_SQL } from './queries'
+import { BOOKS_SQL, LIBRARY_DAYS_SQL, ROUNDS_SQL, UNLOCK_DUE_DAYS_SQL } from './queries'
 import { enqueue } from '../sync/outbox'
 import { syncNow } from '../sync/sync'
 import { log } from '../lib/log'
@@ -331,9 +331,25 @@ export async function completeDay(day: {
 
 export interface LocalBook {
   id: string
+  round_id: string | null
   sequence: number
   title_en: string
   title_am: string
+}
+
+export interface LocalRound {
+  id: string
+  phase_code: string
+  round_code: string
+  main_verse_en: string
+  main_verse_am: string
+  starts_on: string | null
+}
+
+/** Every round on the phone, oldest first. */
+export async function getRounds(): Promise<LocalRound[]> {
+  const db = await getDatabase()
+  return db.getAllAsync<LocalRound>(ROUNDS_SQL)
 }
 
 export async function getBooks(): Promise<LocalBook[]> {

@@ -100,7 +100,7 @@ export interface NoteDraft {
   devotionDayId?: string
   /** For a verse note. */
   span?: VerseSpan
-  /** For a verse or custom note; `null` or absent is Untitled. */
+  /** For a verse or custom note; `null` or absent is Others. */
   folderId?: string | null
 }
 
@@ -152,7 +152,7 @@ export async function updateNote(
   return next
 }
 
-/** Moves notes to a folder (`null` for Untitled). Devotion notes stay where they are. */
+/** Moves notes to a folder (`null` for Others). Devotion notes stay where they are. */
 export async function moveNotes(ids: readonly string[], folderId: string | null): Promise<void> {
   for (const id of ids) {
     const note = await getNote(id)
@@ -220,7 +220,7 @@ export async function renameFolder(id: string, name: string): Promise<void> {
 }
 
 /**
- * Removes a folder. Its notes either move to Untitled or go with it; either way they are queued
+ * Removes a folder. Its notes either move to Others or go with it; either way they are queued
  * *before* the folder's removal, so the server never sees a note pointing at a folder it has
  * already been told is gone.
  */

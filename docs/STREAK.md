@@ -504,11 +504,11 @@ words under it.
 
 | stage | when | flame | big number | words |
 |---|---|---|---|---|
-| none | nothing read, nothing missed | fading | 0 | "Read today to begin." |
+| none | nothing read, and at most a day or two missed | fading | 0 | "Read today to begin." |
 | building | 1–6 straight days | fading | the run, with seven pips | "4 of 7 days. Keep going." / "Read 3 more days in a row to light your streak." |
 | streak | 7 or more | burning | the streak | "12 days of abiding. Keep the fire burning." |
 | held | a streak that can still be restored | fading | the held number, greyed | "Your 10-day streak is on hold." / "You missed 1 day. Restore it before it slips away." |
-| out | a streak (or progress) lost, nothing to restore | out, smoking | 0 | "The flame has gone out." |
+| out | a streak (or progress) lost, nothing to restore; or three or more scheduled days in a row unread, even if there never was a streak | out, smoking; Elfie is quiet and sad, and does not hop | 0 | "Start again today." (a member with no streak behind them is not quoted a best of 0) |
 
 **In the app, restores are called streak shields** (Amharic: ጋሻዎች). The code and this page keep the
 word "restore" for the mechanism; what a member reads is "shields".

@@ -89,7 +89,7 @@ describe('creating notes', () => {
 })
 
 describe('editing notes', () => {
-  it('moves a note to a folder and back to Untitled, each queued as a later edit', async () => {
+  it('moves a note to a folder and back to Others, each queued as a later edit', async () => {
     const folder = await notes.createFolder('Sermons')
     const made = await notes.createNote({ kind: 'custom', body: 'x' })
     await notes.moveNotes([made.id], folder.id)
@@ -165,7 +165,7 @@ describe('folders', () => {
     expect((await notes.listFolders()).map((f) => f.name)).toEqual(['Alpha', 'beta'])
   })
 
-  it('moves a deleted folder\'s notes to Untitled, queuing them before the folder\'s removal', async () => {
+  it('moves a deleted folder\'s notes to Others, queuing them before the folder\'s removal', async () => {
     const folder = await notes.createFolder('Old')
     const made = await notes.createNote({ kind: 'custom', body: 'x', folderId: folder.id })
     queued.length = 0

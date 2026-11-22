@@ -18,17 +18,23 @@ export type StreakState = 'strong' | 'low' | 'out'
  */
 export type StreakStage = 'none' | 'building' | 'streak' | 'held' | 'out'
 
+/** Scheduled days in a row unread before a member who never had a streak is told they have lapsed. */
+export const LAPSE_DAYS = 3
+
 export function streakStage(streak: StreakSummary | null): StreakStage {
   if (!streak) return 'none'
   if (streak.current > 0) return 'streak'
   if (streak.held) return 'held'
   if (streak.run > 0) return 'building'
   /*
-   * "Out" is for a streak that was lost. Someone who never reached seven days has nothing to
-   * mourn, and telling them a flame "has gone out" on a day-two miss is the app's harshest
-   * words spent on its newest member; they are simply at the beginning again.
+   * "Out" is for a streak that was lost, or for a long gap. Someone who never reached seven days has
+   * nothing to mourn after a day-two miss, and the app's harshest words are not for its newest member;
+   * they are simply at the beginning again. But after several scheduled days in a row with nothing
+   * read, "Read today to begin" and a cheerful flame would be false: the gap is real, and the screen
+   * says so, gently, whether or not there was ever a streak.
    */
-  return streak.missedDates.length > 0 && streak.best > 0 ? 'out' : 'none'
+  if (streak.missedDates.length === 0) return 'none'
+  return streak.best > 0 || missedRun(streak, null) >= LAPSE_DAYS ? 'out' : 'none'
 }
 
 /**

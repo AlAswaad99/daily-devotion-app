@@ -8,6 +8,7 @@ import { NotificationPreview } from '../src/components/onboarding/NotificationPr
 import { CodeEntry, CODE_LENGTH } from '../src/components/onboarding/CodeEntry'
 import { OnboardingChrome } from '../src/components/onboarding/Chrome'
 import { ElfieTour } from '../src/components/ElfieTour'
+import { isNetworkFailure } from '../src/lib/offline'
 import { supabase } from '../src/lib/supabase'
 import { useSession } from '../src/lib/session'
 import { useProfile } from '../src/lib/profile'
@@ -37,7 +38,7 @@ export default function Onboarding() {
   /* Re-render when the colour theme or scheme changes. */
   useScheme()
   const { session, signOut } = useSession()
-  const { profile, refresh } = useProfile()
+  const { profile, loading: profileLoading, refresh } = useProfile()
   const router = useRouter()
   const params = useLocalSearchParams<{ restart?: string }>()
 
@@ -98,15 +99,19 @@ export default function Onboarding() {
    * code bouncing back here (see `submit`'s error handling) would otherwise
    * mint a fresh, never-to-be-claimed code on every failed attempt for
    * anyone who doesn't have a profile yet.
+   *
+   * Only once it is known that there is no profile: a member who already has one can be brought
+   * here for a moment while their profile is still being read from the phone, and must not be sent
+   * a code for it.
    */
   const joinCodeNudgeSent = useRef(false)
   useEffect(() => {
-    if (step !== 1 || joinCodeNudgeSent.current) return
+    if (step !== 1 || joinCodeNudgeSent.current || profileLoading || profile || !session) return
     joinCodeNudgeSent.current = true
     supabase.functions.invoke('telegram-send-joincode').then(({ error: nudgeError }) => {
       log.info('onboarding', 'telegram-send-joincode', { error: nudgeError })
     })
-  }, [step])
+  }, [step, profileLoading, profile, session])
 
   if (!session) return <Redirect href="/welcome" />
   /* Settings can send someone back through the flow deliberately; that is not a loop. */
@@ -159,7 +164,7 @@ export default function Onboarding() {
        * send the member back to the step that can fix it.
        */
       setStep(1)
-      setError(result.error.message)
+      setError(isNetworkFailure(result.error) ? translate('needsConnection', language) : result.error.message)
       return
     }
     await setAllPreferences(wantsReminders).catch((cause: unknown) => {

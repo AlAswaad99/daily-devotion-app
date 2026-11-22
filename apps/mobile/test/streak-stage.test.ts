@@ -35,7 +35,18 @@ describe('when a streak counts as lost', () => {
     expect(streakStage(lapsed(12))).toBe('out')
   })
 
-  it('is not for a member who never reached seven days: they are at the beginning', () => {
+  it('is not for a member who never reached seven days and missed only a day or two', () => {
     expect(streakStage(lapsed(0))).toBe('none')
+  })
+
+  it('is for a member who never reached seven days but has been away for several scheduled days', () => {
+    const away = (days: number) =>
+      ({
+        current: 0, run: 0, best: 0, held: null, lastCountedDate: null,
+        missedDates: Array.from({ length: days }, (_, i) => `2026-10-${String(10 + i).padStart(2, '0')}`),
+      }) as unknown as StreakSummary
+    expect(streakStage(away(2))).toBe('none')
+    expect(streakStage(away(3))).toBe('out')
+    expect(streakStage(away(9))).toBe('out')
   })
 })

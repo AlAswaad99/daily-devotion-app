@@ -5,7 +5,6 @@ import {
   BottomSheetFlatList,
   BottomSheetModal,
   BottomSheetScrollView,
-  BottomSheetTextInput,
   type BottomSheetBackdropProps,
 } from '@gorhom/bottom-sheet'
 import {
@@ -22,8 +21,6 @@ import { translate } from '../../lib/i18n'
 import {
   bookName,
   chapterCount,
-  searchVerses,
-  type SearchHit,
   type Translation,
 } from '../../lib/scripture'
 import { fonts, theme, themedStyles, tint } from '../../lib/theme'
@@ -72,6 +69,8 @@ export const ReaderSheet = forwardRef<
     book: number
     chapter: number
     onNavigate: (book: number, chapter: number, verse?: number) => void
+    /** Opens the full search screen. */
+    onSearch: () => void
     bookmarked: boolean
     onToggleBookmark: () => void
   }
@@ -86,6 +85,7 @@ export const ReaderSheet = forwardRef<
     book,
     chapter,
     onNavigate,
+    onSearch,
     bookmarked,
     onToggleBookmark,
   },
@@ -95,8 +95,6 @@ export const ReaderSheet = forwardRef<
   const sheet = useRef<BottomSheetModal>(null)
   const [pickerBook, setPickerBook] = useState<number | null>(null)
   const [pickerChapters, setPickerChapters] = useState(0)
-  const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<SearchHit[] | null>(null)
   /** Which testament's books are listed. It opens on the one the reader is in. */
   const [testament, setTestament] = useState<'old' | 'new'>(book <= OLD_TESTAMENT_LAST ? 'old' : 'new')
 
@@ -111,22 +109,12 @@ export const ReaderSheet = forwardRef<
   const reset = useCallback(() => {
     setPickerBook(null)
     setPickerChapters(0)
-    setQuery('')
-    setHits(null)
   }, [])
 
   const t = useCallback(
     (key: Parameters<typeof translate>[0]) => translate(key, language),
     [language],
   )
-
-  const runSearch = useCallback(async () => {
-    if (!translation || query.trim().length < 2) {
-      setHits(null)
-      return
-    }
-    setHits(await searchVerses(translation.code, query))
-  }, [translation, query])
 
   const openBook = useCallback(
     async (index: number) => {
@@ -147,15 +135,6 @@ export const ReaderSheet = forwardRef<
     [pickerBook, onNavigate, reset],
   )
 
-  const pickHit = useCallback(
-    (hit: SearchHit) => {
-      onNavigate(hit.book, hit.chapter, hit.verse)
-      reset()
-      sheet.current?.dismiss()
-    },
-    [onNavigate, reset],
-  )
-
   const books = useMemo(
     () =>
       BOOKS.filter((b) => (testament === 'old' ? b.index <= OLD_TESTAMENT_LAST : b.index > OLD_TESTAMENT_LAST)),
@@ -170,7 +149,7 @@ export const ReaderSheet = forwardRef<
   )
 
   const previewSize = 15 * scale
-  const showingPicker = pickerBook !== null && hits === null
+  const showingPicker = pickerBook !== null
 
   /* Text size, and only that: the language moved to the reader's header. */
   const optionsControls: ReactNode = (
@@ -220,35 +199,20 @@ export const ReaderSheet = forwardRef<
         )}
       </View>
 
-      <View style={styles.searchRow}>
+      <Pressable
+        accessibilityRole="search"
+        accessibilityLabel={t('readerSearch')}
+        style={styles.searchRow}
+        onPress={() => {
+          sheet.current?.dismiss()
+          onSearch()
+        }}
+      >
         <Icon name="search" size={16} colour={theme.color.inkFaint} />
-        <BottomSheetTextInput
-          style={[styles.search, { fontFamily: fonts(language).body }]}
-          value={query}
-          onChangeText={(next) => {
-            setQuery(next)
-            if (next.trim().length === 0) setHits(null)
-          }}
-          onSubmitEditing={() => void runSearch()}
-          returnKeyType="search"
-          placeholder={t('readerSearch')}
-          placeholderTextColor={theme.color.inkMuted}
-        />
-        {query.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => {
-              setQuery('')
-              setHits(null)
-            }}
-          >
-            <Text style={styles.clear}>×</Text>
-          </Pressable>
-        )}
-      </View>
+        <Text style={[styles.search, { fontFamily: fonts(language).body }]}>{t('readerSearch')}</Text>
+      </Pressable>
 
-      {!showingPicker && hits === null && (
+      {!showingPicker && (
         <View style={styles.tabs} accessibilityRole="tablist">
           {(['old', 'new'] as const).map((which) => {
             const on = testament === which
@@ -312,45 +276,7 @@ export const ReaderSheet = forwardRef<
       backdropComponent={renderBackdrop}
       onDismiss={reset}
     >
-      {hits !== null ? (
-        <BottomSheetFlatList
-          data={hits}
-          keyExtractor={(h) => `${h.book}.${h.chapter}.${h.verse}`}
-          contentContainerStyle={styles.listContent}
-          ListHeaderComponent={
-            <>
-              {controls}
-              {hits.length === 0 && (
-                <UiText
-                  language={language}
-                  size={13}
-                  colour={theme.color.inkFaint}
-                  style={styles.noResults}
-                >
-                  {t('readerNoResults')}
-                </UiText>
-              )}
-            </>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.hit}
-              onPress={() => pickHit(item)}
-            >
-              <UiText language={language} size={11.5} colour={theme.color.accent} strong>
-                {bookName(item.book, readerLanguage)} {item.chapter}:{item.verse}
-              </UiText>
-              <Text
-                numberOfLines={2}
-                style={[styles.hitText, { fontFamily: fonts(readerLanguage).body }]}
-              >
-                {item.text}
-              </Text>
-            </Pressable>
-          )}
-        />
-      ) : showingPicker ? (
+      {showingPicker ? (
         <BottomSheetScrollView contentContainerStyle={styles.listContent}>
           {controls}
           <View style={styles.chapterGrid}>

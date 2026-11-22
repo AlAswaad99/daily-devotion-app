@@ -7,7 +7,7 @@ import { snippet, toPlain } from './rich-text'
  * Three kinds share one shape. A *devotion* note belongs to a devotion day; a *verse* note to a
  * verse or a run of verses in one chapter, by canonical reference rather than by translation; a
  * *custom* note to nothing. Verse and custom notes sit in a folder — one level deep — or in the
- * "Untitled" folder, which is not a row but the place a note is when `folder_id` is `null`, so it
+ * "Others" folder, which is not a row but the place a note is when `folder_id` is `null`, so it
  * can be neither renamed nor deleted.
  */
 
@@ -23,7 +23,7 @@ export interface Note {
   chapter: number | null
   verse_start: number | null
   verse_end: number | null
-  /** `null` is the Untitled folder. Devotion notes have no folder. */
+  /** `null` is the Others folder. Devotion notes have no folder. */
   folder_id: string | null
   created_at: string
   updated_at: string
@@ -36,7 +36,7 @@ export interface NoteFolder {
   updated_at: string
 }
 
-/** The Untitled folder's place in a picker: not a row, so it has no id of its own. */
+/** The Others folder's place in a picker: not a row, so it has no id of its own. */
 export const UNTITLED_FOLDER: string | null = null
 
 export const MAX_FOLDER_NAME = 60
@@ -62,7 +62,7 @@ export function folderNameProblem(
 export const byName = (a: NoteFolder, b: NoteFolder): number =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 
-/** Notes per folder id, with `null` counting the Untitled folder. Devotion notes are not in any. */
+/** Notes per folder id, with `null` counting the Others folder. Devotion notes are not in any. */
 export function folderCounts(notes: readonly Note[]): Map<string | null, number> {
   const counts = new Map<string | null, number>()
   for (const n of notes) {
@@ -72,7 +72,7 @@ export function folderCounts(notes: readonly Note[]): Map<string | null, number>
   return counts
 }
 
-/** A note's folder, falling back to Untitled when its folder has since gone. */
+/** A note's folder, falling back to Others when its folder has since gone. */
 export function effectiveFolder(note: Note, folders: readonly NoteFolder[]): string | null {
   if (note.folder_id === null) return null
   return folders.some((f) => f.id === note.folder_id) ? note.folder_id : null
@@ -178,6 +178,8 @@ export interface DevotionEntry {
   body: string
   /** The id of the added note, when this is one; the prompted reflection has none. */
   noteId: string | null
+  /** The round the devotion's series belongs to; null when the phone does not know. */
+  roundId: string | null
 }
 
 export interface SeriesGroup {
@@ -214,6 +216,71 @@ export function groupBySeries(entries: readonly DevotionEntry[]): SeriesGroup[] 
     )
   }
   return [...groups.values()].sort((a, b) => latest(b).localeCompare(latest(a)))
+}
+
+/* ------------------------------------------------------- the round folders */
+
+/** What the phone knows of a round: the ministry's own codes, its main verse and when it began. */
+export interface RoundInfo {
+  id: string
+  phaseCode: string
+  roundCode: string
+  mainVerseEn: string
+  mainVerseAm: string
+  startsOn: string | null
+}
+
+/** A round's folder on the Reflections tab: everything written in it, by series. */
+export interface RoundGroup {
+  /** The folder's key: the round's id, or {@link NO_ROUND} for writing whose round is not known. */
+  key: string
+  round: RoundInfo | null
+  /** How many things were written in it. */
+  count: number
+  series: SeriesGroup[]
+}
+
+/** The folder for writing whose round the phone cannot place. It sorts last. */
+export const NO_ROUND = '__no_round'
+
+/** "01" is round 1: the ministry numbers rounds with a leading zero, and a member counts without one. */
+const plainCode = (code: string): string => (/^\d+$/.test(code) ? String(parseInt(code, 10)) : code)
+
+/**
+ * The words a round's folder is named with. The round's own number always; the phase's as well only
+ * when the phone holds more than one phase, since "Round 1" alone would then name two folders.
+ */
+export function roundName(round: RoundInfo, all: readonly RoundInfo[]): { phase: string | null; round: string } {
+  const phases = new Set(all.map((r) => r.phaseCode))
+  return { phase: phases.size > 1 ? plainCode(round.phaseCode) : null, round: plainCode(round.roundCode) }
+}
+
+/**
+ * Entries kept in folders, one per round, newest round first. A round with nothing written in it
+ * has no folder. Inside a folder the writing is grouped by series as it is everywhere else.
+ */
+export function groupByRound(entries: readonly DevotionEntry[], rounds: readonly RoundInfo[]): RoundGroup[] {
+  const known = new Map(rounds.map((r) => [r.id, r]))
+  const byRound = new Map<string, DevotionEntry[]>()
+  for (const e of entries) {
+    const key = e.roundId !== null && known.has(e.roundId) ? e.roundId : NO_ROUND
+    const list = byRound.get(key)
+    if (list) list.push(e)
+    else byRound.set(key, [e])
+  }
+  const order = (key: string): number => (key === NO_ROUND ? -1 : rounds.findIndex((r) => r.id === key))
+  return [...byRound.entries()]
+    .sort(([a], [b]) => {
+      // Newest round first, which is the end of the oldest-first list; the unplaced folder last.
+      if (a === NO_ROUND || b === NO_ROUND) return Number(a === NO_ROUND) - Number(b === NO_ROUND)
+      return order(b) - order(a)
+    })
+    .map(([key, list]) => ({
+      key,
+      round: known.get(key) ?? null,
+      count: list.length,
+      series: groupBySeries(list),
+    }))
 }
 
 export interface SummaryAnswer {

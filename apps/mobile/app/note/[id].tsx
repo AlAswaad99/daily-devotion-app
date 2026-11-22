@@ -283,7 +283,7 @@ export default function NoteScreen() {
 
   /* ------------------------------------------------------------------ actions */
   const chooseFolder = (key: string) => {
-    const next = key === '__untitled' ? null : key
+    const next = key === '__others' ? null : key
     setPickingFolder(false)
     setFolderId(next)
     latest.current.folderId = next
@@ -336,10 +336,10 @@ export default function NoteScreen() {
   }
 
   const folderName = (id: string | null) =>
-    id === null ? t('folderUntitled') : (folders.find((x) => x.id === id)?.name ?? t('folderUntitled'))
+    id === null ? t('folderOthers') : (folders.find((x) => x.id === id)?.name ?? t('folderOthers'))
 
   const folderOptions: SheetOption[] = [
-    { key: '__untitled', label: t('folderUntitled'), selected: folderId === null, icon: 'folder' },
+    { key: '__others', label: t('folderOthers'), selected: folderId === null, icon: 'folder' },
     ...folders.map((x) => ({ key: x.id, label: x.name, selected: folderId === x.id, icon: 'folder' as const })),
   ]
 

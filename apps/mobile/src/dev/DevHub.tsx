@@ -14,15 +14,18 @@ import { useProfile } from '../lib/profile'
 import { theme, themedStyles } from '../lib/theme'
 import { useScheme } from '../lib/theme-provider'
 import { isOnline } from '../sync/sync'
-import { entriesAsText, getEntries, useLogEntries } from './log-buffer'
+import { entriesAsText, getEntries, hasPreviousRun, useLogEntries } from './log-buffer'
+import { shareLogs, type ShareOutcome } from './share-logs'
+import { activeSimulations, useSimulation } from './simulation'
 import { setUnlocked } from './unlock'
 
 /**
  * Developer tools — the hub.
  *
  * Reached by tapping the version number in Settings seven times, and only in a build made with the
- * developer-tools flag (see `src/dev/flag.ts`). It holds the Streak lab, the log of what the app has
- * been doing, and a page of facts to paste into a bug report.
+ * developer-tools flag (see `src/dev/flag.ts`). It holds the Streak lab, the situation simulator (no
+ * connection, an ended sign-in, a bad join code…), the log of what the app has been doing with a way to
+ * send it, and a page of facts to paste into a bug report.
  */
 export default function DevHub() {
   useScheme()
@@ -30,6 +33,7 @@ export default function DevHub() {
   const insets = useSafeAreaInsets()
   const { profile, today, queued, streak, sync } = useProfile()
   const entries = useLogEntries()
+  const simulations = activeSimulations(useSimulation())
 
   const [facts, setFacts] = useState<Array<[string, string]>>([])
 
@@ -59,8 +63,9 @@ export default function DevHub() {
           : '—',
       ],
       ['log entries', String(entries.length)],
+      ['simulating', simulations.length > 0 ? simulations.join(', ') : 'nothing'],
     ])
-  }, [profile, today, queued, streak, entries.length])
+  }, [profile, today, queued, streak, entries.length, simulations.join('|')])
 
   useEffect(() => {
     void gather()
@@ -75,6 +80,13 @@ export default function DevHub() {
     ].join('\n')
     await Clipboard.setStringAsync(text)
     alert('Copied', 'The facts and the last 80 log entries are on the clipboard.')
+  }
+
+  const share = async (which: 'current' | 'previous') => {
+    const outcome: ShareOutcome = await shareLogs(which, facts)
+    if (outcome === 'empty') alert('Nothing to share', which === 'previous' ? 'There is no log from an earlier run.' : 'The log is empty.')
+    else if (outcome === 'copied') alert('Copied', 'This device cannot share a file, so the log is on the clipboard.')
+    else if (outcome === 'failed') alert('Could not share', 'Something went wrong sharing the log. The reason is in the log itself.')
   }
 
   const lock = async () => {
@@ -101,8 +113,15 @@ export default function DevHub() {
           This build carries the developer tools. A normal build does not contain any of this.
         </Text>
 
+        <Link
+          title="Simulate"
+          body={simulations.length > 0
+            ? `On: ${simulations.join(' · ')}`
+            : 'No connection, a sign-in the server ended, unsent changes, a bad join code… without waiting or doing it for real.'}
+          onPress={() => router.push('/dev/simulate')}
+        />
         <Link title="Streak lab" body="Every streak case in a sandbox: read, skip days, restore, play the celebrations." onPress={() => router.push('/dev/streak-lab')} />
-        <Link title={`Logs (${entries.length})`} body="What the app has been doing since it opened: sync, sign-in, errors." onPress={() => router.push('/dev/logs')} />
+        <Link title={`Logs (${entries.length})`} body="Everything the app has done since it opened, with times: requests, sync, sign-in, screens, errors." onPress={() => router.push('/dev/logs')} />
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>THIS PHONE</Text>
@@ -115,6 +134,8 @@ export default function DevHub() {
         </View>
 
         <View style={styles.actions}>
+          <Action label="Share logs (this run)" onPress={() => void share('current')} />
+          {hasPreviousRun() && <Action label="Share logs (the run before)" onPress={() => void share('previous')} />}
           <Action label="Copy diagnostics" onPress={() => void copyDiagnostics()} />
           <Action label="Sync now (full)" onPress={() => void sync({ force: true, full: true }).then(gather)} />
           <Action label="Refresh facts" onPress={() => void gather()} />
