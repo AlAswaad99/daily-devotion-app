@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { db } from '../lib/db'
@@ -39,6 +39,10 @@ interface Results {
   members: MemberResult[]
 }
 const EMPTY: Results = { days: [], books: [], members: [] }
+
+/** The rows on screen and the query they answer, so "still loading" is a comparison, not a flag. */
+const NOTHING_FOUND = { query: '', rows: EMPTY }
+const MIN_QUERY = 2
 
 /** PostgREST's `.or()` mini-language treats `,()` as syntax; strip rather than escape. */
 const sanitise = (q: string) => q.replace(/[,()]/g, ' ').trim()
@@ -79,12 +83,17 @@ export function SearchPalette() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Results>(EMPTY)
-  const [loading, setLoading] = useState(false)
+  const [found, setFound] = useState(NOTHING_FOUND)
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const close = () => setOpen(false)
+  // Cleared on the way out, so the palette always opens empty.
+  const close = useCallback(() => {
+    setOpen(false)
+    setQuery('')
+    setFound(NOTHING_FOUND)
+    setActive(0)
+  }, [])
   const go = (href: string) => {
     close()
     router.push(href)
@@ -97,39 +106,44 @@ export function SearchPalette() {
         e.preventDefault()
         setOpen(true)
       } else if (e.key === 'Escape') {
-        setOpen(false)
+        close()
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [close])
 
   useEffect(() => {
     if (!open) return
-    setQuery('')
-    setResults(EMPTY)
-    setActive(0)
     // The portal's input isn't in the DOM on the same tick this fires.
     requestAnimationFrame(() => inputRef.current?.focus())
   }, [open])
 
   const trimmed = query.trim()
+  const hasQuery = trimmed.length >= MIN_QUERY
+  const results = found.rows
+  const loading = hasQuery && found.query !== trimmed
+
   useEffect(() => {
-    if (!open || trimmed.length < 2) {
-      setResults(EMPTY)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+    if (!open || !hasQuery) return
+    let current = true
     const timer = setTimeout(() => {
       void runSearch(trimmed).then((rows) => {
-        setResults(rows)
+        if (!current) return
+        setFound({ query: trimmed, rows })
         setActive(0)
-        setLoading(false)
       })
     }, 200)
-    return () => clearTimeout(timer)
-  }, [trimmed, open])
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [trimmed, hasQuery, open])
+
+  const onQueryChange = (next: string) => {
+    setQuery(next)
+    if (next.trim().length < MIN_QUERY) setFound(NOTHING_FOUND)
+  }
 
   const flat = useMemo(() => flatten(results), [results])
 
@@ -145,7 +159,6 @@ export function SearchPalette() {
     }
   }
 
-  const hasQuery = trimmed.length >= 2
   const hasResults = flat.length > 0
 
   return (
@@ -172,7 +185,7 @@ export function SearchPalette() {
                 <input
                   ref={inputRef}
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => onQueryChange(e.target.value)}
                   onKeyDown={onInputKey}
                   placeholder="Search days, books, members…"
                   aria-label="Search days, books, members"
