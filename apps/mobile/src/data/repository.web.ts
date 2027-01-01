@@ -312,10 +312,11 @@ export async function getLibraryDays(): Promise<LibraryDay[]> {
       kind: d.kind as LibraryDay['kind'],
       topicEn: d.topic_en as string,
       topicAm: d.topic_am as string,
-      purposeEn: (d.purpose_en as string | undefined) ?? '',
-      purposeAm: (d.purpose_am as string | undefined) ?? '',
+      // The next three days arrive in full but locked; blanked as in `LIBRARY_DAYS_SQL`, or search finds them.
+      purposeEn: d.locked ? '' : ((d.purpose_en as string | undefined) ?? ''),
+      purposeAm: d.locked ? '' : ((d.purpose_am as string | undefined) ?? ''),
       scheduledDate: d.scheduled_date as string,
-      passage: (d.passage as ScriptureRef | null) ?? null,
+      passage: d.locked ? null : ((d.passage as ScriptureRef | null) ?? null),
       completed: s.completions.has(d.id as string),
       reflected: reflected.has(d.id as string),
       favourite: s.favorites.has(d.id as string),
@@ -434,9 +435,10 @@ export interface SeriesStats {
 
 export async function seriesStats(bookId: string): Promise<SeriesStats> {
   const s = await getStore()
-  const bookDayIds = new Set(
-    s.days.filter((d) => d.book_id === bookId && d.kind === 'devotion').map((d) => d.id as string),
-  )
+  const bookDays = s.days.filter((d) => d.book_id === bookId)
+  // Summary days are not a part, but what was written and finished on them counts, as on the phone.
+  const parts = bookDays.filter((d) => d.kind === 'devotion').length
+  const bookDayIds = new Set(bookDays.map((d) => d.id as string))
 
   const reflectionCount = s.reflections.filter(
     (r) => bookDayIds.has(r.devotion_day_id as string) && String(r.body ?? '').trim() !== '',
@@ -449,5 +451,5 @@ export async function seriesStats(bookId: string): Promise<SeriesStats> {
     if (completedAt) completionDates.add(completedAt.slice(0, 10))
   }
 
-  return { parts: bookDayIds.size, reflections: reflectionCount, days: completionDates.size }
+  return { parts, reflections: reflectionCount, days: completionDates.size }
 }
