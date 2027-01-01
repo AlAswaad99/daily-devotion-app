@@ -46,6 +46,9 @@ export function syncNow(options: { force?: boolean; full?: boolean } = {}): Prom
   return inFlight
 }
 
+/** Nothing is ever queued on web, so there is nothing to flush; `profile.tsx` calls it on reconnect. */
+export function flushSoon(_delayMs?: number): void {}
+
 async function run(): Promise<SyncResult> {
   // Same rule as the phone's: no one to ask as while the sign-in has ended.
   if (sendingBlocked()) return { ok: false, flushed: 0, pulled: 0, today: null, reason: 'signed-out' }
