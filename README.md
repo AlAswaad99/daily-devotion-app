@@ -25,7 +25,7 @@ project/         The original Claude Design HTML prototypes
 
 ## Running it locally
 
-Requires Node 20+, pnpm, and Docker Desktop running.
+Requires Node 22.13+, pnpm, and Docker Desktop running.
 
 ```bash
 pnpm install

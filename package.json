@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.14.2",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "build:apk": "pnpm --filter @abide/mobile build:apk",
